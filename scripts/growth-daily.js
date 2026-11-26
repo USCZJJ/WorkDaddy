@@ -7,7 +7,7 @@ const AUTOMATABLE_TASK_CODES = new Set([
   'create_canvas', 'template_5', 'expert_5', 'Expert_team_use_3',
   'automation_1', 'playbook_prompt', 'Expert_lighthouse', 'Buddy_App',
   'Buddy_App_QQ', 'Hp_Appearance', 'chat_5', 'Model_chat_GLM5.2',
-  'black_cat', 'Library_read',
+  'black_cat', 'Library_read', 'skill_share',
 ]);
 const LOCKED_BUDDY_TASK_CODES = new Set(['first_buddy', 'RichMeow_Chat']);
 const TASK_CODE_PATTERN = /^[A-Za-z0-9_.-]{1,96}$/;
@@ -23,6 +23,41 @@ function nonNegativeNumber(input, fallback = null) {
 
 function boundedText(input, maxLength) {
   return typeof input === 'string' ? input.trim().slice(0, maxLength) : '';
+}
+
+function normalizeGrowthTask(task) {
+  const value = task && typeof task === 'object' ? task : {};
+  const status = String(value.accept_status || 'not_accepted');
+  const progress = value.progress && typeof value.progress === 'object' ? value.progress : {};
+  const current = Math.max(0, Number(progress.current) || 0);
+  const target = Math.max(1, Number(progress.target) || 1);
+  const isComplete = status === 'completed' || status === 'claimed' || current >= target;
+  const state = status === 'claimed' ? 'claimed'
+    : isComplete ? 'completed'
+    : status === 'not_accepted' ? 'not_accepted'
+    : 'in_progress';
+  const credits = nonNegativeNumber(value.reward_credit, 0);
+  const energy = nonNegativeNumber(value.reward_energy, 0);
+  const buddy = value.reward_buddy === true;
+  const hasReward = value.has_reward === false ? false : value.has_reward === true || credits > 0 || energy > 0 || buddy;
+  const locked = value.locked === true;
+  return {
+    taskCode: TASK_CODE_PATTERN.test(String(value.task_code || '')) ? String(value.task_code) : '',
+    title: String(value.title || value.task_desc || value.task_code || '未识别任务').slice(0, 80),
+    guide: boundedText(value.description, 360) || boundedText(value.task_desc, 360),
+    taskType: boundedText(value.task_type, 24),
+    jumpUrl: boundedText(value.jump_url, 2048),
+    tag: boundedText(value.tag, 24),
+    deadline: boundedText(value.valid_end, 64) || null,
+    unlockAt: boundedText(value.unlock_at, 64) || boundedText(value.unlockAt, 64) || null,
+    locked,
+    hasReward,
+    claimable: state === 'completed' && hasReward && !locked,
+    reward: { credits, energy, buddy },
+    current,
+    target,
+    state,
+  };
 }
 
 function normalizeDailyProgress(tasks, travel, options = {}) {
@@ -152,6 +187,18 @@ async function fetchOptionalJson(apiHost, accessToken, paths, options) {
   catch (_) { return null; }
 }
 
+async function fetchGrowthTasks(accessToken, options = {}) {
+  const apiHost = String(options.apiHost || 'https://www.codebuddy.cn').replace(/\/+$/, '');
+  const fetchImpl = options.fetchImpl || globalThis.fetch;
+  if (!accessToken || typeof fetchImpl !== 'function') throw new Error('成长任务查询参数不完整');
+  const requestOptions = {
+    fetchImpl,
+    timeoutMs: Number.isFinite(options.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : REQUEST_TIMEOUT_MS,
+  };
+  const data = await fetchJson(apiHost, accessToken, ['/v2/activity/growth/tasks', '/activity/growth/tasks'], requestOptions);
+  return Array.isArray(data.tasks) ? data.tasks : [];
+}
+
 async function postGrowthJson(accessToken, endpoint, body, label, options = {}) {
   const apiHost = String(options.apiHost || 'https://www.codebuddy.cn').replace(/\/+$/, '');
   const fetchImpl = options.fetchImpl || globalThis.fetch;
@@ -247,6 +294,12 @@ async function acceptGrowthTasks(accessToken, taskCodes, options = {}) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function claimGrowthTask(accessToken, taskCode, options = {}) {
+  const code = String(taskCode || '').trim();
+  if (!TASK_CODE_PATTERN.test(code)) throw new Error('任务码无效');
+  return postGrowthJson(accessToken, `/activity/growth/tasks/${encodeURIComponent(code)}/claim`, undefined, '领取成长任务奖励', options);
 }
 
 async function claimBuddyTravelReward(accessToken, options = {}) {
@@ -370,11 +423,14 @@ module.exports = {
   acceptGrowthTasks,
   claimBuddyTravelReward,
   claimFirstBuddy,
+  claimGrowthTask,
   createDailyProgressCache,
   departBuddyTravel,
   drawGrowthLottery,
   fetchDailyProgress,
+  fetchGrowthTasks,
   normalizeDailyProgress,
+  normalizeGrowthTask,
   openBuddyBlindBox,
   selectCurrentBuddy,
   summarizeGrowthActionReward,

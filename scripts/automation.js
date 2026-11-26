@@ -46,6 +46,7 @@ const CAPABILITIES = [
   { id: 'account.forEach', zh: '循环账号', en: 'Iterate accounts', descriptionZh: '对全部或指定账号依次执行步骤；switch:true 会真实切换登录账号，等待会话同步成功后再执行步骤，并在循环结束后安全恢复原账号；V3 支持 prepare 只读准备与 condition 切换前筛选。', descriptionEn: 'Run steps for all or selected accounts; switch:true physically switches the logged-in account, waits for successful session sync before executing steps, and safely restores the original account. V3 supports read-only prepare steps and a condition evaluated before switching.', example: { op: 'account.forEach', accounts: 'all', switch: true, steps: [] } },
   { id: 'account.status', zh: '查询账号状态', en: 'Read account status', descriptionZh: '查询今日签到、今日活跃和积分等只读状态。', descriptionEn: 'Read check-in, activity, and credit status.', example: { op: 'account.status', fields: ['checkin.today', 'activity.today'] } },
   { id: 'account.checkin', zh: '账号静默签到', en: 'Check in as account', descriptionZh: '使用循环账号的 token 签到，不切换客户端。当天已确认签到时跳过所有请求；返回 ok、skipped、code 等状态。', descriptionEn: 'Check in using the context account token without switching accounts. Confirmed daily records skip all requests. Returns ok, skipped and code.', example: { op: 'account.checkin', saveAs: 'checkin' } },
+  { id: 'growth.complete', zh: '一键完成成长计划', en: 'Complete growth plan', descriptionZh: '读取当前账号最新的官方成长任务，只接取并执行有安全自动链路的任务；每次页面动作后都重新读取服务端进度，确认进度后才尝试停止生成，未增加进度时立即停止等待且不重复发送；完成和领奖均以官方服务端状态为准。', descriptionEn: 'Read fresh official growth tasks for the current account, accept and run only tasks with safe automation paths, re-read server progress after every UI action, stop instead of resending when no progress appears, and claim only server-confirmed rewards.', example: { op: 'growth.complete', stopAfterSend: true, maxActionsPerTask: 10, pollDelayMs: 2000 } },
   { id: 'http.request', zh: 'HTTP 请求', en: 'HTTP request', descriptionZh: '调用 HTTP/HTTPS 接口并保存响应。', descriptionEn: 'Call an HTTP/HTTPS endpoint and retain its response.', example: { op: 'http.request', method: 'GET', url: 'https://example.com/api', saveAs: 'response' } },
   { id: 'http.requestAsAccount', zh: '使用账号请求', en: 'HTTP request as account', descriptionZh: '使用当前循环账号的登录态请求，任务中不会出现 Token。', descriptionEn: 'Call an endpoint with the current account session without exposing a token in the task.', example: { op: 'http.requestAsAccount', method: 'GET', url: 'https://example.com/api' } },
   { id: 'dom.find', zh: '查找页面元素', en: 'Find DOM element', descriptionZh: '使用 CSS、XPath 或文字查找页面元素。', descriptionEn: 'Find an element using CSS, XPath, or text.', example: { op: 'dom.find', locator: { kind: 'xpath', value: "//button[contains(., '领取')]" }, saveAs: 'element' } },
@@ -267,7 +268,7 @@ function taskNeedsPanelClosed(task) {
   const walk = (value) => {
     if (Array.isArray(value)) return value.some(walk);
     if (!value || typeof value !== 'object') return false;
-    if (/^(dom\.|session\.)/.test(value.op || '') || value.op === 'account.forEach' && (value.switch === true || value.switchAccounts === true)) return true;
+    if (/^(dom\.|session\.)/.test(value.op || '') || value.op === 'growth.complete' || value.op === 'account.forEach' && (value.switch === true || value.switchAccounts === true)) return true;
     return Object.values(value).some(walk);
   };
   return walk([task.steps, task.onSuccess, task.onFailure]);
@@ -432,8 +433,16 @@ function validateSteps(steps, depth = 0, schemaVersion = 1) {
         throw new Error('workspace 必须是非空字符串工作区名称');
       }
     }
+    if (op === 'growth.complete' && schemaVersion < 3) throw new Error('该能力需要自动化协议 V3');
+    if (op === 'growth.complete' && step.stopAfterSend != null && typeof step.stopAfterSend !== 'boolean') throw new Error('stopAfterSend 必须是布尔值');
+    if (op === 'growth.complete' && step.maxActionsPerTask != null && (!Number.isInteger(step.maxActionsPerTask) || step.maxActionsPerTask < 1 || step.maxActionsPerTask > 20)) throw new Error('maxActionsPerTask 必须是 1–20 的整数');
+    if (op === 'growth.complete' && step.pollDelayMs != null && (!Number.isInteger(step.pollDelayMs) || step.pollDelayMs < 0 || step.pollDelayMs > 30000)) throw new Error('pollDelayMs 必须是 0–30000 的整数');
+    if (op === 'growth.complete' && step.allowFullAccessConfirm != null && typeof step.allowFullAccessConfirm !== 'boolean') throw new Error('allowFullAccessConfirm 必须是布尔值');
+    if (op === 'growth.complete' && step.allowExpertTeamConfirm != null && typeof step.allowExpertTeamConfirm !== 'boolean') throw new Error('allowExpertTeamConfirm 必须是布尔值');
+    if (op === 'growth.complete' && step.model != null && (typeof step.model !== 'string' || !step.model.trim() || step.model.trim().length > 120)) throw new Error('model 必须是 1–120 字符的模型 ID');
+    if (op === 'growth.complete' && step.removeActivitySessions != null && typeof step.removeActivitySessions !== 'boolean') throw new Error('removeActivitySessions 必须是布尔值');
     if (['logic.sequence', 'logic.repeat', 'logic.retry', 'logic.catch', 'logic.forEach', 'logic.waitUntil', 'account.forEach'].includes(op)) validateSteps(step.steps || [], depth + 1, schemaVersion);
-    if (op === 'logic.retry' && /\"op\"\s*:\s*\"session\.(create|send|sendCurrent)\"/.test(JSON.stringify(step.steps || []))) throw new Error('会话发送不能放入 retry，避免重复发送');
+    if (op === 'logic.retry' && /\"op\"\s*:\s*\"(?:session\.(?:create|send|sendCurrent)|growth\.complete)\"/.test(JSON.stringify(step.steps || []))) throw new Error('会话发送或成长任务不能放入 retry，避免重复执行副作用');
     if (op === 'logic.catch') validateSteps(step.onError || [], depth + 1, schemaVersion);
     if (op === 'logic.if') { validateSteps(step.then || [], depth + 1, schemaVersion); validateSteps(step.else || [], depth + 1, schemaVersion); }
     if (op === 'logic.switch') {
@@ -556,6 +565,17 @@ function safeLogParam(value) {
     .replace(/\b(?:access[_-]?token|refresh[_-]?token|cookie|authorization|api[_-]?key|password)\s*[:=]\s*[^\s,;]+/ig, '[已隐藏]')
     .replace(/\b[A-Fa-f0-9]{32,}\b/g, '[已隐藏]')
     .slice(0, 100);
+}
+
+function growthCompletionError(result) {
+  const summary = result && result.summary && typeof result.summary === 'object' ? result.summary : {};
+  const failed = Array.isArray(summary.failed) ? summary.failed : [];
+  const waiting = Array.isArray(summary.waiting) ? summary.waiting.length : 0;
+  const manual = Array.isArray(summary.manual) ? summary.manual.length : 0;
+  const labels = failed.slice(0, 3).map(item => String(item && (item.title || item.taskCode) || '未知任务')).join('、');
+  const error = new Error('成长计划未全部完成：失败 ' + failed.length + '，等待 ' + waiting + '，人工 ' + manual + (labels ? '（' + labels + '）' : ''));
+  error.result = result;
+  return error;
 }
 
 function capabilityText(language = 'zh') {
@@ -1014,6 +1034,21 @@ async function executeTask(taskInput, options = {}) {
       const receipt = await options.sessionAction(op, detail); ctx.vars.session = receipt; return receipt;
     }
     if (op === 'session.wait') { if (typeof options.sessionAction !== 'function') throw new Error('会话能力不可用'); return options.sessionAction(op, {...resolveValue(step,ctx),receipt:resolveValue(step.receipt,ctx)||ctx.vars.session}); }
+    if (op === 'growth.complete') {
+      if (typeof options.growthComplete !== 'function') throw new Error('成长计划一键完成能力不可用');
+      const result = await options.growthComplete({
+        stopAfterSend: step.stopAfterSend !== false,
+        maxActionsPerTask: Number.isInteger(step.maxActionsPerTask) ? step.maxActionsPerTask : 10,
+        pollDelayMs: Number.isInteger(step.pollDelayMs) ? step.pollDelayMs : 2000,
+        allowFullAccessConfirm: step.allowFullAccessConfirm === true,
+        allowExpertTeamConfirm: step.allowExpertTeamConfirm === true,
+        model: typeof step.model === 'string' ? step.model.trim() : '',
+        removeActivitySessions: step.removeActivitySessions !== false,
+        isCancelled,
+      });
+      if (!result || result.ok !== true) throw growthCompletionError(result);
+      return result;
+    }
     if (op === 'session.sendCurrent') {
       if (typeof options.sessionSendCurrent !== 'function') throw new Error('当前会话发送能力不可用');
       return options.sessionSendCurrent(interpolate(step.message || '', ctx));

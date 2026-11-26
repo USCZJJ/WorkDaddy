@@ -181,8 +181,12 @@ test('international profiles retire all old builtins and never install new ones;
       const context = { PROFILE: PROFILES[id], DATA_DIR: dir, path, __dirname: path.join(__dirname, '../scripts'), installBuiltinTask: automation.installBuiltinTask, removeBuiltinTasks: automation.removeBuiltinTasks, log() {} };
       vm.runInNewContext(init, context);
       const domestic = id === 'workbuddy-cn' || id === 'codebuddy-cn';
+      // 一键完成成长计划只在 WorkBuddy 国内版落地；CodeBuddy 国内版没有成长计划面板。
+      const growthPresets = id === 'workbuddy-cn'
+        ? ['growth-one-click-all', 'growth-one-click-all-full', 'growth-one-click-current', 'growth-one-click-current-full']
+        : [];
       assert.deepEqual(automation.readAutomations(dir).map(t => t.id).sort(), domestic
-        ? ['buddy-fuel-station-close-on-account-switch', 'daily-account-checkin', 'daily-growth-and-buddy', 'keep-accounts-active-1-plus-1']
+        ? ['buddy-fuel-station-close-on-account-switch', 'daily-account-checkin', 'daily-growth-and-buddy', ...growthPresets, 'keep-accounts-active-1-plus-1']
         : []);
       if (domestic) for (const taskId of ['daily-growth-and-buddy', 'daily-account-checkin']) {
         assert.equal(automation.readAutomations(dir).find(t => t.id === taskId).enabled, false);

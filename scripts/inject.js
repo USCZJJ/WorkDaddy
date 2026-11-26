@@ -2623,6 +2623,19 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     '页面就绪': 'Page ready', '删除选中的': 'Delete selected', '删除中…': 'Deleting…', '删除该自动化任务？': 'Delete this automation task?', '删除选中的自动化任务？': 'Delete selected automation tasks?', '删除后无法恢复。': 'This cannot be undone.', '清除': 'Clear', '清除日志': 'Clear logs', '清除运行日志？': 'Clear run logs?', '仅清除已结束的运行记录。': 'Only completed run records will be cleared.', '清除日志失败': 'Failed to clear logs', '任务已启用': 'Task enabled', '任务已停用': 'Task disabled', '发送中': 'Sending',
     '鼠标悬浮显示成长计划': 'Show growth plan on hover',
     '成长计划读取中': 'Growth plan is loading', '成长计划暂不可用': 'Growth plan is unavailable',
+    '一键完成当前账号成长计划': 'Complete this account\'s growth plan',
+    '一键完成全部账号成长计划': 'Complete all accounts\' growth plans',
+    '一键完成当前账号成长计划（含完全访问授权）': 'Complete this account\'s growth plan (full-access authorization)',
+    '一键完成全部账号成长计划（含完全访问授权）': 'Complete all accounts\' growth plans (full-access authorization)',
+    '刷新全部任务': 'Refresh all tasks',
+    '当前账号一键完成': 'Complete current account',
+    '全部账号一键完成': 'Complete all accounts',
+    '刷新全部任务失败': 'Failed to refresh all tasks',
+    '无法读取执行进度': 'Could not read execution progress',
+    '当前客户端暂不支持成长计划一键执行': 'One-click growth tasks are unavailable in this client',
+    '成长计划任务正在执行，请等待本次完成': 'A growth task is running. Wait for it to finish.',
+    '正在启动全部账号一键完成…': 'Starting one-click completion for all accounts…',
+    '正在启动当前账号一键完成…': 'Starting one-click completion for the current account…',
     'Buddy 今日旅行已完成': 'Buddy finished traveling today', 'Buddy 旅行中': 'Buddy is traveling', 'Buddy 待领取礼物': 'Buddy gift pending', 'Buddy 已归来，待领奖': 'Buddy returned; reward pending', 'Buddy 在家': 'Buddy is home', 'Buddy 尚未解锁': 'Buddy is not unlocked',
     '成长任务': 'Growth tasks', '状态暂不可用': 'Status unavailable', '暂不可用': 'Unavailable', '今日旅行已完成': "Today's travel is complete", '旅行中，预计': 'Traveling, expected ', ' 归来': ' return', '旅行中': 'Traveling', '即将归来': 'Returning soon',
     '已归来，等待领取奖励': 'Returned; reward pending', '待领取礼物': 'Gift pending', '成长计划': 'Growth plan', '解锁 Buddy 后可使用': 'Available after unlocking a Buddy',
@@ -3023,6 +3036,60 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     '客户端未在运行，无需重启': 'Client is not running; no relaunch needed',
     // —— 第十六批：自动化「新建任务」指定工作区（daemon 侧校验/报错文案） ——
     '工作区': 'Workspace', '(无)': '(none)',
+    '正在刷新全部账号的成长任务…': 'Refreshing growth tasks for all accounts…',
+    '全部账号任务已刷新：': 'All account tasks refreshed: ',
+    '完成': 'Completed',
+    '正在接取可执行任务…': 'Starting supported tasks…',
+    '正在读取官方任务并执行…': 'Reading official tasks and running supported actions…',
+    '任务已结束，正在刷新服务端状态…': 'Task finished. Refreshing server status…',
+    '启动失败': 'Start failed',
+    '未找到可见元素': 'Visible element not found',
+    '页面未出现': 'Page did not appear',
+    '控件未变为可用': 'Control did not become available',
+    '未找到可点击元素': 'Clickable element not found',
+    '无法打开 WorkBuddy 页面': 'Could not open WorkBuddy page',
+    '模板点击后未检测到官方预填内容': 'No official template prefill was detected after the click',
+    '腾讯轻量云': 'Tencent Lightweight Cloud',
+    '无畏契约拼豆': 'VALORANT fuse beads',
+    '召唤': 'Summon',
+    '专家详情召唤按钮未出现': 'Expert-detail summon button did not appear',
+    '我已了解风险': 'I understand the risk',
+    '技能身份不唯一': 'Skill identity is not unique',
+    '技能卡片已不存在': 'Skill card is no longer available',
+    '技能菜单按钮不存在': 'Skill menu button is missing',
+    '卸载': 'Uninstall',
+    '官方卸载项未出现': 'Official uninstall option did not appear',
+    '做同款': 'Use this template',
+    '专家 ID 缺失': 'Expert ID is missing',
+    '专家团': 'Expert team',
+    '推荐': 'Recommended',
+    ' · 本次领奖': ' · claimed this time',
+    ' · 等待': ' · waiting',
+    ' · 人工': ' · manual',
+    '清理时无法打开 WorkBuddy 页面': 'Could not open WorkBuddy page during cleanup',
+    '“专家团”使用提示': '"Expert team" usage tip',
+    '读取当前账号最新官方任务，自动接取并执行已验证的安全链路；服务端确认进度增加或任务完成后才尝试停止生成，最后只领取服务端确认可领的奖励。等待、人工和失败任务会明确保留。执行时优先切到 Hy4 限时免费模型；检测到服务端计数后立即停止剩余生成，以降低 Token 消耗。': 'Read the latest official tasks for this account, accept them automatically, and run only verified safe flows. Stop generation only after the server confirms progress or completion, then claim only server-confirmed rewards. Waiting, manual, and failed tasks stay visible. Hy4 free model is preferred; generation stops immediately once the server counter moves to save tokens.',
+    '在安全版基础上，遇到 WorkBuddy 自动化创建时的“完全访问”确认会主动勾选风险提示并授权。仅用于你明确接受自动化完全访问权限的情形；自动化内容固定为只回复 OK，不调用工具。执行时优先切到 Hy4 限时免费模型；检测到服务端计数后立即停止剩余生成，以降低 Token 消耗。': 'Adds automatic approval of the WorkBuddy full-access prompt when creating an automation. Use only when you explicitly accept that permission risk; the automation only replies OK and calls no tools. Hy4 free model is preferred; generation stops immediately once the server counter moves to save tokens.',
+    '依次切换到每个已保存账号，读取最新官方成长任务并执行安全自动链路；服务端确认进度后再尝试停止生成并领奖，结束后恢复开始时的账号。等待、人工和失败任务会明确保留。执行时优先切到 Hy4 限时免费模型；检测到服务端计数后立即停止剩余生成，以降低 Token 消耗。': 'Switch through every saved account, read the latest official growth tasks, and run verified safe flows. Stop generation only after server progress is confirmed, claim rewards, then restore the starting account. Waiting, manual, and failed tasks stay visible. Hy4 free model is preferred; generation stops immediately once the server counter moves to save tokens.',
+    '依次处理全部已保存账号，并允许在创建 WorkBuddy 自动化时确认完全访问。仅用于你明确接受该权限风险的情形；自动化内容固定为只回复 OK，不调用工具。执行时优先切到 Hy4 限时免费模型；检测到服务端计数后立即停止剩余生成，以降低 Token 消耗。': 'Process every saved account and automatically approve the WorkBuddy full-access prompt when creating an automation. Use only when you explicitly accept that permission risk; the automation only replies OK and calls no tools. Hy4 free model is preferred; generation stops immediately once the server counter moves to save tokens.',
+    '去试试': 'Try it',
+    '分享面板未打开': 'Share panel is not open',
+    '分享链接仍在生成': 'Share link is still being generated',
+    '该技能没有可用的分享入口': 'This skill has no available share entry',
+    '分享链接未生成': 'Share link was not generated',
+    '未找到分享入口': 'No share entry found',
+    'input[placeholder="Buddy 应用"]': 'input[placeholder="Buddy app"]',
+    '空白': 'Blank',
+    '资料库介绍': 'Library introduction',
+    'WorkBuddy资料库介绍.html': 'WorkBuddy Library Introduction.html',
+    '未找到资料库阅读框': 'Library reader frame was not found',
+    '资料库阅读框不可访问': 'Library reader frame is inaccessible',
+    'Buddy 应用': 'Buddy app',
+    '读取当前账号最新官方任务，自动接取并执行已验证的安全链路；服务端确认进度增加或任务完成后才尝试停止生成，最后只领取服务端确认可领的奖励。等待、人工和失败任务会明确保留。执行时优先切到 Hy4 限时免费模型；检测到服务端计数后立即停止剩余生成，以降低 Token 消耗。新增「分享一个技能给好友」任务：只点击复制链接到剪贴板，不会向好友发送消息。': 'Read the latest official tasks for this account, accept them automatically, and run only verified safe flows. Stop generation only after the server confirms progress or completion, then claim only server-confirmed rewards. Waiting, manual, and failed tasks stay visible. Hy4 free model is preferred; generation stops immediately once the server counter moves to save tokens. The new "Share a skill with a friend" task is supported: it only copies the link to the clipboard and never sends a message to anyone.',
+    '在安全版基础上，遇到 WorkBuddy 自动化创建时的“完全访问”确认会主动勾选风险提示并授权。仅用于你明确接受自动化完全访问权限的情形；自动化内容固定为只回复 OK，不调用工具。执行时优先切到 Hy4 限时免费模型；检测到服务端计数后立即停止剩余生成，以降低 Token 消耗。新增「分享一个技能给好友」任务：只点击复制链接到剪贴板，不会向好友发送消息。': 'Adds automatic approval of the WorkBuddy full-access prompt when creating an automation. Use only when you explicitly accept that permission risk; the automation only replies OK and calls no tools. Hy4 free model is preferred; generation stops immediately once the server counter moves to save tokens. The new "Share a skill with a friend" task is supported: it only copies the link to the clipboard and never sends a message to anyone.',
+    '依次切换到每个已保存账号，读取最新官方成长任务并执行安全自动链路；服务端确认进度后再尝试停止生成并领奖，结束后恢复开始时的账号。等待、人工和失败任务会明确保留。执行时优先切到 Hy4 限时免费模型；检测到服务端计数后立即停止剩余生成，以降低 Token 消耗。新增「分享一个技能给好友」任务：只点击复制链接到剪贴板，不会向好友发送消息。': 'Switch through every saved account, read the latest official growth tasks, and run verified safe flows. Stop generation only after server progress is confirmed, claim rewards, then restore the starting account. Waiting, manual, and failed tasks stay visible. Hy4 free model is preferred; generation stops immediately once the server counter moves to save tokens. The new "Share a skill with a friend" task is supported: it only copies the link to the clipboard and never sends a message to anyone.',
+    '依次处理全部已保存账号，并允许在创建 WorkBuddy 自动化时确认完全访问。仅用于你明确接受该权限风险的情形；自动化内容固定为只回复 OK，不调用工具。执行时优先切到 Hy4 限时免费模型；检测到服务端计数后立即停止剩余生成，以降低 Token 消耗。新增「分享一个技能给好友」任务：只点击复制链接到剪贴板，不会向好友发送消息。': 'Process every saved account and automatically approve the WorkBuddy full-access prompt when creating an automation. Use only when you explicitly accept that permission risk; the automation only replies OK and calls no tools. Hy4 free model is preferred; generation stops immediately once the server counter moves to save tokens. The new "Share a skill with a friend" task is supported: it only copies the link to the clipboard and never sends a message to anyone.',
+    '单次': 'Once',
   };
   function wbsSystemLanguage() {
     var value = String((navigator && (navigator.language || navigator.userLanguage)) || '').toLowerCase();
@@ -3153,6 +3220,22 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       "daily-account-checkin": {
         "name": ["循环账号静默签到"],
         "description": ["使用各账号 token 签到，不切换当前账号；跳过今日已签到账号。每小时、客户端加载和打开面板时检查。"]
+      },
+      "growth-one-click-current": {
+        "name": ["一键完成当前账号成长计划"],
+        "description": ["读取当前账号最新官方任务，自动接取并执行已验证的安全链路；服务端确认进度增加或任务完成后才尝试停止生成，最后只领取服务端确认可领的奖励。等待、人工和失败任务会明确保留。执行时优先切到 Hy4 限时免费模型；检测到服务端计数后立即停止剩余生成，以降低 Token 消耗。", "读取当前账号最新官方任务，自动接取并执行已验证的安全链路；服务端确认进度增加或任务完成后才尝试停止生成，最后只领取服务端确认可领的奖励。等待、人工和失败任务会明确保留。执行时优先切到 Hy4 限时免费模型；检测到服务端计数后立即停止剩余生成，以降低 Token 消耗。新增「分享一个技能给好友」任务：只点击复制链接到剪贴板，不会向好友发送消息。"]
+      },
+      "growth-one-click-current-full": {
+        "name": ["一键完成当前账号成长计划（含完全访问授权）"],
+        "description": ["在安全版基础上，遇到 WorkBuddy 自动化创建时的“完全访问”确认会主动勾选风险提示并授权。仅用于你明确接受自动化完全访问权限的情形；自动化内容固定为只回复 OK，不调用工具。执行时优先切到 Hy4 限时免费模型；检测到服务端计数后立即停止剩余生成，以降低 Token 消耗。", "在安全版基础上，遇到 WorkBuddy 自动化创建时的“完全访问”确认会主动勾选风险提示并授权。仅用于你明确接受自动化完全访问权限的情形；自动化内容固定为只回复 OK，不调用工具。执行时优先切到 Hy4 限时免费模型；检测到服务端计数后立即停止剩余生成，以降低 Token 消耗。新增「分享一个技能给好友」任务：只点击复制链接到剪贴板，不会向好友发送消息。"]
+      },
+      "growth-one-click-all": {
+        "name": ["一键完成全部账号成长计划"],
+        "description": ["依次切换到每个已保存账号，读取最新官方成长任务并执行安全自动链路；服务端确认进度后再尝试停止生成并领奖，结束后恢复开始时的账号。等待、人工和失败任务会明确保留。执行时优先切到 Hy4 限时免费模型；检测到服务端计数后立即停止剩余生成，以降低 Token 消耗。", "依次切换到每个已保存账号，读取最新官方成长任务并执行安全自动链路；服务端确认进度后再尝试停止生成并领奖，结束后恢复开始时的账号。等待、人工和失败任务会明确保留。执行时优先切到 Hy4 限时免费模型；检测到服务端计数后立即停止剩余生成，以降低 Token 消耗。新增「分享一个技能给好友」任务：只点击复制链接到剪贴板，不会向好友发送消息。"]
+      },
+      "growth-one-click-all-full": {
+        "name": ["一键完成全部账号成长计划（含完全访问授权）"],
+        "description": ["依次处理全部已保存账号，并允许在创建 WorkBuddy 自动化时确认完全访问。仅用于你明确接受该权限风险的情形；自动化内容固定为只回复 OK，不调用工具。执行时优先切到 Hy4 限时免费模型；检测到服务端计数后立即停止剩余生成，以降低 Token 消耗。", "依次处理全部已保存账号，并允许在创建 WorkBuddy 自动化时确认完全访问。仅用于你明确接受该权限风险的情形；自动化内容固定为只回复 OK，不调用工具。执行时优先切到 Hy4 限时免费模型；检测到服务端计数后立即停止剩余生成，以降低 Token 消耗。新增「分享一个技能给好友」任务：只点击复制链接到剪贴板，不会向好友发送消息。"]
       }
     };
     var values = task && defaults[task.id] && defaults[task.id][field];
@@ -3197,7 +3280,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
   var accountMaskEnabled = false;
   try { accountMaskEnabled = localStorage.getItem(WBS_ACCOUNT_MASK_KEY) === '1'; } catch (_) {}
-  var state = { accounts: [], current: null, open: false, batchRunning: false, creditRunId: 0, creditRefreshGeneration: {}, activityRunId: 0, dailyProgressRunId: 0, dailyProgressForceNext: false, dailyProgressRefreshing: {}, dailyProgressRefreshErrors: {}, dailyClaimedExpanded: {}, streakClaiming: {}, creditRemaining: 0, creditSummaryValue: null, mask: accountMaskEnabled, rotationNotice: null, rotationPromptDay: '', sessionCopyNotice: null, sessionCopyDetailsModal: null, sessionCopyNoticePollTimer: null, sessionCopyNoticeChecked: false, sessionCopyNoticeActiveAttempts: 0 };
+  var state = { accounts: [], current: null, open: false, batchRunning: false, creditRunId: 0, creditRefreshGeneration: {}, activityRunId: 0, dailyProgressRunId: 0, dailyProgressForceNext: false, dailyProgressRefreshing: {}, dailyProgressRefreshErrors: {}, dailyClaimedExpanded: {}, growthAllRefreshRunning: false, growthAutomation: null, streakClaiming: {}, creditRemaining: 0, creditSummaryValue: null, mask: accountMaskEnabled, rotationNotice: null, rotationPromptDay: '', sessionCopyNotice: null, sessionCopyDetailsModal: null, sessionCopyNoticePollTimer: null, sessionCopyNoticeChecked: false, sessionCopyNoticeActiveAttempts: 0 };
   var currentBuild = null;
   // 当前注入的 daemon 版本号（由 daemon.js 注入时把 __WBS_VERSION__ 替换为 DAEMON_VERSION）
   // 「关于」tab 直接展示，升级 daemon 后这里自动同步
@@ -8629,6 +8712,25 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           event.preventDefault();
           event.stopPropagation();
           hide(true);
+          return;
+        }
+        var refreshAllButton = event.target && event.target.closest ? event.target.closest('[data-wbs-growth-refresh-all]') : null;
+        if (refreshAllButton && popup.contains(refreshAllButton) && refreshAllButton.hasAttribute && refreshAllButton.hasAttribute('data-wbs-growth-refresh-all')) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!refreshAllButton.disabled) refreshAllGrowthTasks();
+          return;
+        }
+        var runButton = event.target && event.target.closest ? event.target.closest('[data-wbs-growth-run]') : null;
+        if (runButton && popup.contains(runButton) && runButton.hasAttribute && runButton.hasAttribute('data-wbs-growth-run')) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!activeRing || runButton.disabled) return;
+          var runUid = activeRing.getAttribute('data-uid');
+          var runMode = runButton.getAttribute('data-wbs-growth-run');
+          confirmCurrentGrowthAccount(runUid).then(function (isCurrent) {
+            if (isCurrent) runGrowthAutomation(runMode);
+          });
           return;
         }
         var button = event.target && event.target.closest ? event.target.closest('[data-wbs-growth-official],[data-wbs-claimed-toggle],[data-wbs-streak-claim]') : null;
@@ -17531,6 +17633,152 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         '<b' + (reward ? ' title="' + escAttr(reward) + '"' : '') + '>' + esc(result) + '</b>' + button + '</div>';
     }
 
+    function activeGrowthUid() {
+      var ring = accountsPane && accountsPane.querySelector('.wbs-daily-rings[aria-expanded="true"]');
+      return ring && ring.getAttribute('data-uid') || '';
+    }
+
+    function refreshAllGrowthTasks() {
+      if (!alive || !CAPS.growthDaily || !state.accounts.length || state.growthAllRefreshRunning) return;
+      state.growthAllRefreshRunning = true;
+      state.accounts.forEach(function (account) {
+        state.dailyProgressRefreshing[account.uid] = true;
+        delete state.dailyProgressRefreshErrors[account.uid];
+      });
+      if (refreshDailyProgressPopover && activeGrowthUid()) refreshDailyProgressPopover(activeGrowthUid());
+      toast('正在刷新全部账号的成长任务…', false, root);
+      var uids = state.accounts.map(function (account) { return account.uid; });
+      return api('/api/growth/daily-progress', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uids: uids, force: true }),
+      }).then(function (response) {
+        applyGrowthProgressResults(response);
+        var completed = 0, total = 0;
+        state.accounts.forEach(function (account) {
+          var growth = account.dailyProgress && account.dailyProgress.growth;
+          if (growth) { completed += Number(growth.completed) || 0; total += Number(growth.total) || 0; }
+        });
+        toast('全部账号任务已刷新：' + completed + ' / ' + total, false, root);
+      }).catch(function (error) {
+        state.accounts.forEach(function (account) { state.dailyProgressRefreshErrors[account.uid] = true; });
+        toast(error && error.message || '刷新全部任务失败', true, root);
+      }).finally(function () {
+        state.growthAllRefreshRunning = false;
+        state.accounts.forEach(function (account) { delete state.dailyProgressRefreshing[account.uid]; });
+        if (!alive) return;
+        updateDailyProgressCells();
+        if (refreshDailyProgressPopover && activeGrowthUid()) refreshDailyProgressPopover(activeGrowthUid());
+      });
+    }
+
+    function collectGrowthSummaries(value, output, depth, seen) {
+      depth = Number(depth) || 0;
+      seen = seen || [];
+      if (!value || typeof value !== 'object' || depth > 8 || seen.indexOf(value) >= 0) return;
+      seen.push(value);
+      if (value.summary && typeof value.summary === 'object' && Array.isArray(value.summary.waiting) && Array.isArray(value.summary.manual) && Array.isArray(value.summary.failed)) output.push(value.summary);
+      Object.keys(value).forEach(function (key) { collectGrowthSummaries(value[key], output, depth + 1, seen); });
+    }
+
+    function growthAutomationSummaryText(run) {
+      if (!run) return '';
+      var summaries = [];
+      collectGrowthSummaries(run.result, summaries, 0, []);
+      if (run.growth && run.growth.summary) summaries.push(run.growth.summary);
+      var waiting = 0, manual = 0, failed = 0, claimed = 0, completed = 0, total = 0;
+      summaries.forEach(function (summary) {
+        waiting += Array.isArray(summary.waiting) ? summary.waiting.length : 0;
+        manual += Array.isArray(summary.manual) ? summary.manual.length : 0;
+        failed += Array.isArray(summary.failed) ? summary.failed.length : 0;
+        claimed += Number(summary.claimedThisRun) || 0;
+        completed += Number(summary.completed) || 0;
+        total += Number(summary.total) || 0;
+      });
+      var summaryText = summaries.length ? ('完成 ' + completed + ' / ' + total + ' · 本次领奖 ' + claimed + ' · 等待 ' + waiting + ' · 人工 ' + manual + ' · 失败 ' + failed) : '';
+      if (run.status === 'running' || run.status === 'starting') {
+        var progress = run.growth || {};
+        if (progress.task && progress.task.title) {
+          var action = progress.label ? ' · ' + progress.label : '';
+          return '正在执行：' + progress.task.title + action;
+        }
+        if (progress.phase === 'accepting') return '正在接取可执行任务…';
+        if (progress.phase === 'claiming' && progress.task) return '正在领取：' + progress.task.title;
+        return '正在读取官方任务并执行…';
+      }
+      if (run.status === 'failed' || run.status === 'cancelled') {
+        var reason = run.error || (run.status === 'cancelled' ? '任务已停止' : '执行失败');
+        return summaryText && summaryText.indexOf(reason) < 0 ? summaryText + ' · ' + reason : (summaryText || reason);
+      }
+      if (!summaries.length) return '任务已结束，正在刷新服务端状态…';
+      return summaryText;
+    }
+
+    function growthAutomationStatusHtml() {
+      var run = state.growthAutomation;
+      if (!run || (!run.status && !run.runId)) return '';
+      var status = String(run.status || 'starting');
+      var text = growthAutomationSummaryText(run);
+      var icon = status === 'running' || status === 'starting' ? '<i class="wbs-daily-refresh-spinner" aria-hidden="true"></i>' : '';
+      var tone = status === 'failed' || status === 'cancelled' ? ' is-error' : status === 'success' ? ' is-success' : '';
+      return '<div class="wbs-growth-run-status' + tone + '">' + icon + '<span>' + esc(text) + '</span></div>';
+    }
+
+    function pollGrowthAutomationRun() {
+      var current = state.growthAutomation;
+      if (!alive || !current || !current.runId || (current.status !== 'running' && current.status !== 'starting' && current.status !== 'stopping')) return;
+      var runId = current.runId;
+      api('/api/automations/run-status?id=' + encodeURIComponent(runId)).then(function (response) {
+        if (!alive || !state.growthAutomation || state.growthAutomation.runId !== runId) return;
+        var mode = state.growthAutomation.mode;
+        state.growthAutomation = Object.assign({}, response.run || {}, { mode: mode });
+        if (refreshDailyProgressPopover && activeGrowthUid()) refreshDailyProgressPopover(activeGrowthUid());
+        var run = state.growthAutomation;
+        if (run.status === 'running' || run.status === 'starting' || run.status === 'stopping') {
+          setBuildTimeout(pollGrowthAutomationRun, 1200);
+          return;
+        }
+        var message = growthAutomationSummaryText(run);
+        toast(message, run.status !== 'success', root);
+        refreshAllGrowthTasks();
+      }).catch(function (error) {
+        if (!alive || !state.growthAutomation || state.growthAutomation.runId !== runId) return;
+        state.growthAutomation.status = 'failed';
+        state.growthAutomation.error = error && error.message || '无法读取执行进度';
+        if (refreshDailyProgressPopover && activeGrowthUid()) refreshDailyProgressPopover(activeGrowthUid());
+        toast(state.growthAutomation.error, true, root);
+      });
+    }
+
+    function runGrowthAutomation(mode) {
+      if (PROFILE_ID !== 'workbuddy-cn') {
+        toast('当前客户端暂不支持成长计划一键执行', true, root);
+        return;
+      }
+      var current = state.growthAutomation;
+      if (current && (current.status === 'running' || current.status === 'starting' || current.status === 'stopping')) {
+        toast('成长计划任务正在执行，请等待本次完成', true, root);
+        return;
+      }
+      var taskId = mode === 'all' ? 'growth-one-click-all' : 'growth-one-click-current';
+      state.growthAutomation = { mode: mode, taskId: taskId, status: 'starting', runId: '', logs: [], result: null };
+      if (refreshDailyProgressPopover && activeGrowthUid()) refreshDailyProgressPopover(activeGrowthUid());
+      toast(mode === 'all' ? '正在启动全部账号一键完成…' : '正在启动当前账号一键完成…', false, root);
+      api('/api/automations/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: taskId }),
+      }).then(function (response) {
+        state.growthAutomation = Object.assign({}, response.run || {}, { mode: mode, taskId: taskId });
+        if (refreshDailyProgressPopover && activeGrowthUid()) refreshDailyProgressPopover(activeGrowthUid());
+        setBuildTimeout(pollGrowthAutomationRun, 600);
+      }).catch(function (error) {
+        state.growthAutomation = { mode: mode, taskId: taskId, status: 'failed', error: error && error.message || '启动失败', logs: [], result: null };
+        if (refreshDailyProgressPopover && activeGrowthUid()) refreshDailyProgressPopover(activeGrowthUid());
+        toast(state.growthAutomation.error, true, root);
+      });
+    }
+
     function dailyProgressPopoverHtml(account) {
       var progress = account && account.dailyProgress;
       var uid = account && String(account.uid);
@@ -17541,8 +17789,16 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       var refreshedAt = time && !isNaN(time.getTime()) ? pad(time.getHours()) + ':' + pad(time.getMinutes()) + ':' + pad(time.getSeconds()) : '尚未刷新';
       var spinner = refreshing ? '<i class="wbs-daily-refresh-spinner" aria-hidden="true"></i>' : '';
       var head = '<div class="wbs-daily-popover-head"><strong>成长计划</strong><span class="wbs-daily-popover-head-actions"><span class="wbs-daily-refresh-time">' + spinner + (time ? '刷新于 ' : '') + refreshedAt + '</span><button type="button" class="wbs-daily-popover-close" data-wbs-daily-close title="关闭成长计划" aria-label="关闭成长计划"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3 3 13"/></svg></button></span></div>';
-      if (!progress) return head + '<div class="wbs-daily-popover-empty">正在刷新成长计划与 Buddy 旅行状态…</div>';
-      if (progress.status !== 'ready') return head + '<div class="wbs-daily-popover-empty">刷新失败，移开后再次悬浮即可重试</div>';
+      var activeRun = state.growthAutomation;
+      var growthRunBusy = !!(activeRun && (activeRun.status === 'running' || activeRun.status === 'starting' || activeRun.status === 'stopping'));
+      var refreshDisabled = state.growthAllRefreshRunning || growthRunBusy;
+      var runControls = '<div class="wbs-growth-run-actions">' +
+        '<button type="button" class="wbs-growth-task-action wbs-growth-run-refresh" data-wbs-growth-refresh-all' + (refreshDisabled ? ' disabled' : '') + '>' + (state.growthAllRefreshRunning ? '刷新中…' : '刷新全部任务') + '</button>' +
+        (PROFILE_ID === 'workbuddy-cn' ? '<button type="button" class="wbs-growth-task-action" data-wbs-growth-run="current"' + (growthRunBusy ? ' disabled' : '') + '>当前账号一键完成</button><button type="button" class="wbs-growth-task-action" data-wbs-growth-run="all"' + (growthRunBusy ? ' disabled' : '') + '>全部账号一键完成</button>' : '') +
+        '</div>';
+      var runStatus = growthAutomationStatusHtml();
+      if (!progress) return head + runControls + runStatus + '<div class="wbs-daily-popover-empty">正在刷新成长计划与 Buddy 旅行状态…</div>';
+      if (progress.status !== 'ready') return head + runControls + runStatus + '<div class="wbs-daily-popover-empty">刷新失败，移开后再次悬浮即可重试</div>';
       var growth = progress.growth || {};
       var cat = progress.cat || {};
       var actions = progress.actions || {};
@@ -17617,7 +17873,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       var buddyPicker = cat.state === 'needs_selection'
         ? '<div class="wbs-buddy-picker"><button type="button" class="wbs-growth-task-action" data-wbs-growth-official>去官网选择 Buddy</button></div>'
         : '';
-      return head +
+      return head + runControls + runStatus +
         taskListHtml +
         '<div class="wbs-daily-detail cat-row"><i class="cat"></i><span>Buddy 旅行</span><div class="wbs-daily-cat-value">' + dailyCatTravelIcon(cat) + '<b' + countdownAttr + '>' + esc(dailyCatDetail(cat)) + '</b>' + buddyUnlockButton + travelClaimButton + travelDepartButton + '</div></div>' + buddyPicker +
         actionHtml + loginRewards + refreshError;
@@ -19490,6 +19746,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     '.wbs-daily-detail i,.wbs-credit-tip-value i{display:block;width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 0 2px color-mix(in srgb,currentColor 17%,transparent)}.wbs-daily-detail i.growth{color:var(--wbs-ring-growth)}.wbs-daily-detail i.cat{color:var(--wbs-ring-cat)}.wbs-daily-detail i.credit{color:var(--wbs-tip-credit)}.wbs-daily-detail>span{color:var(--wb-color-text-secondary,#5f6368);white-space:nowrap}.wbs-daily-detail b{min-width:0;text-align:right;font-size:11px;font-weight:650;overflow-wrap:anywhere}.wbs-daily-detail.cat-row b{white-space:nowrap;font-variant-numeric:tabular-nums}.wbs-daily-cat-value{display:flex;min-width:0;align-items:center;justify-content:flex-end;gap:8px}.wbs-daily-cat-status-icon{width:16px;height:16px;flex:0 0 16px}.wbs-daily-vessel.is-empty{background:var(--wb-icon-tertiary,#7c818b)}.wbs-daily-cat-status-icon .wbs-daily-cat-mark{inset:1.6px}.wbs-travel-claim{flex:0 0 auto}',
     '.wbs-daily-detail i,.wbs-credit-tip-value i{display:block;width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 0 2px color-mix(in srgb,currentColor 17%,transparent)}.wbs-daily-detail i.growth{color:var(--wbs-ring-growth)}.wbs-daily-detail i.cat{color:var(--wbs-ring-cat)}.wbs-daily-detail i.credit{color:var(--wbs-tip-credit)}.wbs-daily-detail>span{color:var(--wb-color-text-secondary,#5f6368);white-space:nowrap}.wbs-daily-detail b{min-width:0;text-align:right;font-size:11px;font-weight:650;overflow-wrap:anywhere}.wbs-daily-detail.cat-row b{white-space:nowrap;font-variant-numeric:tabular-nums}.wbs-daily-cat-value{display:flex;min-width:0;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}.wbs-daily-cat-value>b{white-space:normal!important}.wbs-travel-claim{flex:0 0 auto}',
     '.wbs-growth-task-section{margin:7px 0 9px;padding:9px 10px 7px;border:1px solid var(--wb-border-subtle,rgba(20,24,32,.1));border-radius:9px;background:color-mix(in srgb,var(--wb-bg-secondary,#f6f7f8) 38%,var(--wb-bg-popover,#fff))}.wbs-growth-task-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:5px}.wbs-growth-task-head span{font-size:10.5px;font-weight:650;color:var(--wb-color-text-secondary,#5f6368)}.wbs-growth-task-head em{font-size:10px;font-style:normal;color:var(--wbs-ring-growth);font-variant-numeric:tabular-nums}.wbs-growth-task-list{max-height:360px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}.wbs-growth-task-row{padding:9px 0;border-top:1px solid color-mix(in srgb,var(--wb-border-subtle,rgba(20,24,32,.1)) 72%,transparent);font-size:10.5px}.wbs-growth-task-row:first-child{border-top:0}.wbs-growth-task-title{display:grid;grid-template-columns:6px minmax(0,1fr) 42px 62px;align-items:center;gap:7px;min-height:22px}.wbs-growth-task-title>i{width:6px;height:6px;border-radius:50%;background:var(--wb-border-default,var(--wb-bg-tertiary,#d9dadd))}.wbs-growth-task-row.is-completed .wbs-growth-task-title>i,.wbs-growth-task-row.is-claimed .wbs-growth-task-title>i{background:var(--wbs-ring-growth)}.wbs-growth-task-title>span{min-width:0;color:var(--wb-color-text-primary,#1f1f1f);font-weight:620;line-height:1.4;overflow-wrap:anywhere}.wbs-growth-task-title>em{font-style:normal;text-align:right;color:var(--wb-icon-tertiary,#7c818b);font-variant-numeric:tabular-nums;white-space:nowrap}.wbs-growth-task-state{display:flex;min-width:62px;align-items:center;justify-content:flex-end}.wbs-growth-task-title b{text-align:right;color:var(--wb-color-text-secondary,#5f6368);font-size:10px;font-weight:600;white-space:nowrap}.wbs-growth-task-row.is-completed .wbs-growth-task-title b,.wbs-growth-task-row.is-claimed .wbs-growth-task-title b{color:var(--wbs-ring-growth)}.wbs-growth-task-action{display:inline-flex;min-width:60px;height:22px;box-sizing:border-box;align-items:center;justify-content:center;gap:4px;padding:0 7px;border:1px solid var(--wb-button-primary-bg,#1f1f1f);border-radius:6px;background:var(--wb-button-primary-bg,#1f1f1f);color:var(--wb-button-primary-fg,#fff);font:600 10px/1 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;white-space:nowrap;cursor:pointer;transition:background-color .16s,border-color .16s,box-shadow .16s}.wbs-growth-task-action:hover:not([disabled]){background:var(--wb-button-primary-bg-hover,var(--wb-button-primary-bg,#1f1f1f));border-color:var(--wb-button-primary-bg-hover,var(--wb-button-primary-bg,#1f1f1f))}.wbs-growth-task-action:focus-visible{outline:0;box-shadow:0 0 0 2px color-mix(in srgb,var(--wb-button-primary-bg,#1f1f1f) 34%,transparent)}.wbs-growth-task-action[disabled]{opacity:.72;cursor:default}.wbs-growth-task-action-spinner{width:9px;height:9px;box-sizing:border-box;border:1.5px solid color-mix(in srgb,currentColor 28%,transparent);border-top-color:currentColor;border-radius:50%;animation:wbs-daily-spin .72s linear infinite}.wbs-growth-task-meta{display:flex;align-items:flex-start;gap:16px;margin:5px 0 0 13px;color:var(--wb-color-text-secondary,#5f6368);font-size:10px}.wbs-growth-task-meta>span{display:flex;min-width:0;align-items:flex-start;gap:6px;overflow-wrap:anywhere}.wbs-growth-task-meta>span:last-child{flex:1}.wbs-growth-task-meta label{flex:0 0 auto;color:var(--wb-icon-tertiary,#7c818b);font-size:10px;white-space:nowrap}.wbs-growth-reward-tags{display:flex;min-width:0;flex-wrap:wrap;gap:4px}.wbs-growth-reward-tag{display:inline-flex;align-items:center;min-height:16px;box-sizing:border-box;padding:1px 5px;border:1px solid var(--wb-border-subtle,rgba(20,24,32,.1));border-radius:999px;background:color-mix(in srgb,var(--wb-bg-tertiary,#f2f3f4) 72%,transparent);color:var(--wb-color-text-secondary,#5f6368);font-size:9px;font-weight:500;line-height:1.2;white-space:nowrap}.wbs-growth-reward-tag.is-empty{color:var(--wb-icon-tertiary,#7c818b)}',
+    '.wbs-growth-run-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 8px}.wbs-growth-run-actions .wbs-growth-task-action{display:inline-flex;width:100%;height:26px;min-width:0;padding:0 8px}.wbs-growth-run-actions .wbs-growth-run-refresh{grid-column:1/-1;border-color:var(--wb-border-subtle,rgba(20,24,32,.14));background:color-mix(in srgb,var(--wb-bg-secondary,#f6f7f8) 72%,transparent);color:var(--wb-color-text-secondary,#5f6368)}.wbs-growth-run-actions .wbs-growth-run-refresh:hover:not(:disabled){border-color:var(--wb-border-hover,rgba(20,24,32,.24));background:var(--wb-bg-hover,rgba(127,127,127,.12));color:var(--wb-color-text-primary,#1f1f1f)}.wbs-growth-run-status{display:flex;align-items:flex-start;gap:6px;margin:0 0 8px;padding:7px 8px;border:1px solid var(--wb-border-subtle,rgba(20,24,32,.1));border-radius:7px;background:color-mix(in srgb,var(--wb-bg-secondary,#f6f7f8) 58%,transparent);color:var(--wb-color-text-secondary,#5f6368);font-size:10px;line-height:1.45;overflow-wrap:anywhere}.wbs-growth-run-status .wbs-daily-refresh-spinner{flex:0 0 9px;margin-top:2px}.wbs-growth-run-status.is-success{border-color:color-mix(in srgb,var(--wbs-ring-growth) 35%,var(--wb-border-subtle,rgba(20,24,32,.1)));color:var(--wbs-ring-growth)}.wbs-growth-run-status.is-error{border-color:color-mix(in srgb,var(--wb-color-danger,#d14343) 32%,var(--wb-border-subtle,rgba(20,24,32,.1)));color:var(--wb-color-danger,#d14343)}',
     '.wbs-growth-task-head>span{display:inline-flex;align-items:center;gap:7px}.wbs-growth-task-head i.growth{width:8px;height:8px;flex:none;border-radius:50%;background:var(--wbs-ring-growth);box-shadow:0 0 0 2px color-mix(in srgb,var(--wbs-ring-growth) 17%,transparent)}.wbs-growth-task-head em{color:var(--wb-icon-tertiary,#7c818b)}.wbs-growth-task-title{grid-template-columns:6px minmax(0,1fr) auto minmax(78px,auto)}.wbs-growth-task-title>span{font-size:11px}.wbs-growth-task-tag{display:inline-flex!important;min-height:17px;box-sizing:border-box;align-items:center;padding:1px 6px;border:1px solid var(--wb-border-subtle,rgba(20,24,32,.1));border-radius:999px;background:color-mix(in srgb,var(--wb-bg-tertiary,#f2f3f4) 72%,transparent);color:var(--wb-color-text-secondary,#5f6368)!important;font-size:9px!important;font-weight:550!important;white-space:nowrap}.wbs-growth-task-state{grid-column:4;min-width:78px}.wbs-growth-task-action{min-width:74px}.wbs-growth-task-guide{margin:4px 78px 0 13px;color:var(--wb-color-text-secondary,#5f6368);font-size:10px;line-height:1.5;overflow-wrap:anywhere}.wbs-growth-task-meta{flex-wrap:wrap;gap:5px 14px;margin-top:6px}.wbs-growth-task-meta>span:last-child{flex:0 1 auto}.wbs-growth-task-reward{flex:1 1 150px!important}.wbs-growth-task-progress{font-variant-numeric:tabular-nums}.wbs-growth-reward-tag{opacity:.76}.wbs-growth-claimed-toggle{display:flex;width:100%;align-items:center;justify-content:center;margin:3px 0 0;padding:6px 0 2px;border:0;border-top:1px solid color-mix(in srgb,var(--wb-border-subtle,rgba(20,24,32,.1)) 72%,transparent);background:transparent;color:var(--wb-icon-secondary,#667085);font:600 10px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;cursor:pointer}.wbs-growth-claimed-toggle em{font-style:normal;font-weight:500;color:var(--wb-icon-tertiary,#7c818b)}.wbs-growth-claimed-toggle:hover{color:var(--wb-color-text-primary,#1f1f1f)}.wbs-growth-claimed-toggle:focus-visible{outline:2px solid color-mix(in srgb,var(--wbs-primary) 40%,transparent);outline-offset:2px}',
     '.wbs-buddy-picker{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:7px 9px 2px;font-size:10.5px;color:var(--wb-color-text-secondary,#5f6368)}',
     '.wbs-daily-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:4px}.wbs-daily-action{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:7px;min-height:29px;padding:3px 5px 3px 8px;border:1px solid var(--wb-border-subtle,rgba(20,24,32,.1));border-radius:7px;background:color-mix(in srgb,var(--wb-bg-secondary,#f6f7f8) 72%,transparent)}.wbs-daily-action span{min-width:0;color:var(--wb-color-text-secondary,#5f6368);white-space:nowrap}.wbs-daily-action b{color:var(--wb-color-text-primary,#1f1f1f);font-size:11px;font-weight:650;white-space:nowrap}.wbs-daily-action-button{min-width:46px}',

@@ -164,9 +164,17 @@ const {
 } = require('./token-refresh.js');
 const { fetchGrowthTodayActive, activateGrowthAccount, fetchGrowthStreak, claimGrowthStreakReward, createGrowthStreakCache } = require('./growth-active.js');
 const {
+  acceptGrowthTasks,
+  claimGrowthTask,
   createDailyProgressCache,
   fetchDailyProgress,
+  fetchGrowthTasks,
+  normalizeGrowthTask,
 } = require('./growth-daily.js');
+const { runGrowthPlane, selectUnusedTemplate, selectTemplateByAttempt, selectTemplateForProgress, selectTemplateCandidates } = require('./growth-plane.js');
+const { cleanupGrowthActivitySessions, normalizeGrowthSessionIds } = require('./growth-session-cleanup.js');
+const { pruneSessionBackups } = require('./session-backup-housekeeping.js');
+const { cleanupGrowthResources, diffInstalledSkills, normalizeAutomationIds, snapshotInstalledSkills } = require('./growth-resource-cleanup.js');
 const {
   captureException,
   captureMessage,
@@ -548,8 +556,8 @@ const primaryAccountStore = createPrimaryAccountStore(DATA_DIR, (uid) => fs.exis
 // #507: explicit cleanup of old Windows client temp files, only before a verified cold launch.
 // 1.2.81：在共享目标分支加入视频壁纸及失败重试、主题路径边界修复。
 // 1.2.85：成长计划连续登录奖励支持在面板内直接领取到对应账号。
-const DAEMON_VERSION = '1.2.88';
-const DAEMON_BUILD_ID = 'release-1.2.88-sidebar-indexed-sessions';
+const DAEMON_VERSION = '1.2.89';
+const DAEMON_BUILD_ID = 'release-1.2.89-growth-one-click';
 const usageReporter = createUsageReporter({ profile: PROFILE.id, version: DAEMON_VERSION });
 configureAutomationRuntime({version: DAEMON_VERSION, profileId: PROFILE.id, platform: process.platform});
 const automationDiscovery = createAutomationDiscovery({
@@ -3623,7 +3631,34 @@ const dailyProgressCache = createDailyProgressCache(async (uid) => {
   if (!token) throw new Error('备份中无 accessToken');
   return fetchDailyProgress(token, { apiHost: PROFILE.apiHost });
 });
+function growthTokenForUid(uid) {
+  const file = accountBackupFile(uid);
+  if (!fs.existsSync(file)) throw new Error('账号备份不存在');
+  const raw = wdCompatDecryptAuthJson(JSON.parse(fs.readFileSync(file, 'utf8'))); // [wd-compat]
+  const token = wdCompatAuthToken(raw && raw.auth);
+  if (!token) throw new Error('账号凭据暂不可用');
+  return token;
+}
+
+async function readGrowthTasksForUid(uid) {
+  // This runner deliberately bypasses the 60-second daily summary cache: every
+  // accept/act/claim decision must use fresh server state.
+  const rows = await fetchGrowthTasks(growthTokenForUid(uid), { apiHost: PROFILE.apiHost });
+  return rows.map(normalizeGrowthTask).filter((task) => task.taskCode);
+}
+
+async function acceptGrowthTasksForUid(uid, taskCodes) {
+  return acceptGrowthTasks(growthTokenForUid(uid), taskCodes, { apiHost: PROFILE.apiHost });
+}
+
+async function claimGrowthTaskForUid(uid, taskCode) {
+  return claimGrowthTask(growthTokenForUid(uid), taskCode, { apiHost: PROFILE.apiHost });
+}
 const automationRuns = new Map();
+// 同一账号的成长计划不允许并发执行。/api/automations/run 只按 taskId 去重，
+// 「当前账号成长计划」和「全部账号成长计划」完全可以在同一账号上同时开跑，
+// 两边都会读到「还有剩余次数」，于是同一任务被做两遍、领奖互相覆盖。
+const growthAccountLocks = new Set();
 let completionReportRunning = false;
 const automationStateFile = () => path.join(DATA_DIR, 'automation-state.json');
 function readAutomationState() {
@@ -4081,6 +4116,165 @@ function startAutomationRun(task, event = null) {
     const response = await cdpSend('Runtime.evaluate', { expression: '(' + probeSessionReceipt.toString() + ')(' + JSON.stringify(expected) + ')', returnByValue: true });
     return response && response.result && response.result.value || null;
   };
+  const evaluateRenderer = async (expression, label) => {
+    const response = await cdpSend('Runtime.evaluate', { expression, returnByValue: true });
+    if (response && response.exceptionDetails) {
+      const description = response.exceptionDetails.exception && response.exceptionDetails.exception.description || response.exceptionDetails.text || '页面脚本失败';
+      throw new Error(label + '：' + String(description).split('\n')[0].slice(0, 180));
+    }
+    return response && response.result && response.result.value;
+  };
+  const growthComposerProbe = async () => evaluateRenderer(`(function(){
+    try {
+      function visible(el) {
+        if (!el || el.closest('.wbs-root')) return false;
+        var r = el.getBoundingClientRect(), s = getComputedStyle(el);
+        return r.width > 0 && r.height > 0 && r.bottom > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+      }
+      var roots = Array.from(document.querySelectorAll('.cr-input-box,.wb-home-composer')).filter(visible);
+      roots.sort(function(a,b){ return b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom; });
+      var root = roots.find(function(candidate){ return !!candidate.querySelector('[contenteditable="true"],textarea'); }) || roots[0] || null;
+      var editor = root && root.querySelector('[contenteditable="true"],textarea');
+      if (!editor) {
+        var editors = Array.from(document.querySelectorAll('[contenteditable="true"],textarea')).filter(visible);
+        editor = editors.find(function(item){ return !!item.closest('.cr-input-box,.wb-home-composer'); }) || editors.sort(function(a,b){ return b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom; })[0] || null;
+        if (editor) root = editor.closest('.cr-input-box,.wb-home-composer') || root;
+      }
+      if (!editor || !root) return { ok:false, error:'未找到输入框' };
+      var clone = editor.cloneNode(true);
+      clone.querySelectorAll('[data-slate-placeholder="true"],[data-slate-zero-width]').forEach(function(node){ node.remove(); });
+      var text = editor.tagName === 'TEXTAREA' ? editor.value : (clone.innerText || clone.textContent || '');
+      text = String(text || '').replace(/[\uFEFF\u200B\u00A0]/g, '').trim();
+      var hasContent = text.length > 0 || !!editor.querySelector('[data-contentblock]');
+      var buttons = Array.from(root.querySelectorAll('button,[role="button"]')).filter(visible);
+      var send = buttons.find(function(button){
+        var cls = typeof button.className === 'string' ? button.className : '';
+        var label = (button.getAttribute('aria-label') || button.innerText || '').trim();
+        if (button.closest('.wbs-root')) return false;
+        if (/stop|停止|cancel|取消|sending/i.test(cls) || /停止|取消/.test(label)) return false;
+        return button.classList.contains('cr-send-button') || /发送|send/i.test(label);
+      }) || null;
+      var disabled = !send || send.disabled === true || send.getAttribute('aria-disabled') === 'true';
+      var rect = send && send.getBoundingClientRect();
+      return {
+        ok: true,
+        hasContent: hasContent,
+        disabled: disabled,
+        textLength: text.length,
+        button: send ? {
+          x: rect.x + rect.width / 2,
+          y: rect.y + rect.height / 2,
+          label: (send.getAttribute('aria-label') || send.innerText || '').trim().slice(0, 40),
+          className: (typeof send.className === 'string' ? send.className : '').slice(0, 160)
+        } : null
+      };
+    } catch (e) { return { ok:false, error:String(e) }; }
+  })()`, '读取会话输入框失败');
+  const submitPrefilledOnce = async (accountUid) => {
+    if (isCancelled()) throw new Error('任务已停止');
+    let probe = null;
+    const waitEnd = Date.now() + 15000;
+    while (Date.now() < waitEnd) {
+      if ((currentAccount() || {}).uid !== accountUid) throw new Error('账号已变化，停止发送');
+      probe = await growthComposerProbe();
+      if (probe && probe.ok && probe.hasContent && !probe.disabled && probe.button) break;
+      await cancellableWait(250, isCancelled);
+    }
+    if (!probe || !probe.ok) throw new Error(probe && probe.error || '读取预填输入框失败，未发送');
+    if (!probe.hasContent) throw new Error('等待预填内容超时，未发送');
+    if (probe.disabled || !probe.button) throw new Error('预填已出现，但官方发送按钮仍不可用，未发送');
+    const before = await readSession();
+    if (before && before.busy) throw new Error('当前会话仍在生成，未发送预填内容');
+    await withInput(async () => {
+      if (isCancelled() || (currentAccount() || {}).uid !== accountUid) throw new Error('发送前账号或运行状态已变化');
+      await cdpMouseClick('growth:sendPrefilled', probe.button.x, probe.button.y, { label: probe.button.label }, { skipMove: false });
+    });
+    const receiptEnd = Date.now() + 30000;
+    while (Date.now() < receiptEnd) {
+      if ((currentAccount() || {}).uid !== accountUid) throw new Error('发送后账号已变化，请检查会话；不会自动重发');
+      const snapshot = await readSession();
+      if (snapshot && snapshot.userMessageId && (!before || snapshot.conversationId !== before.conversationId || snapshot.userMessageId !== before.userMessageId)) {
+        lastReceipt = { ok:true, accountUid, conversationId:snapshot.conversationId, userMessageId:snapshot.userMessageId, requestId:snapshot.requestId, baselineAssistantId:before && before.conversationId===snapshot.conversationId ? before.assistantId : '' };
+        return lastReceipt;
+      }
+      await cancellableWait(100, isCancelled);
+    }
+    throw new Error('未确认预填消息发送回执，请检查 WorkBuddy；不会自动重发');
+  };
+  const growthOfficialControlProbe = async () => evaluateRenderer(`(function(){
+    try {
+      function visible(el) {
+        if (!el || el.closest('.wbs-root')) return false;
+        var r = el.getBoundingClientRect(), s = getComputedStyle(el);
+        return r.width >= 16 && r.height >= 16 && r.bottom > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+      }
+      var roots = Array.from(document.querySelectorAll('.cr-input-box')).filter(visible);
+      var found = [], send = null, editorVisible = false;
+      for (var ri = 0; ri < roots.length; ri++) {
+        if (roots[ri].querySelector('[contenteditable="true"],textarea')) editorVisible = true;
+        var buttons = Array.from(roots[ri].querySelectorAll('button,[role="button"]')).filter(visible);
+        for (var bi = 0; bi < buttons.length; bi++) {
+          var button = buttons[bi], cls = typeof button.className === 'string' ? button.className : '';
+          var label = (button.getAttribute('aria-label') || button.getAttribute('title') || button.innerText || '').trim();
+          var rect = button.getBoundingClientRect();
+          var info = { x:rect.x+rect.width/2, y:rect.y+rect.height/2, label:label.slice(0,60), className:cls.slice(0,180) };
+          var score = 0;
+          if (/cr-send-button/.test(cls)) score += 10;
+          if (/--sending|--stop|_stop_|\bstop\b/i.test(cls)) score += 12;
+          if (/停止|stop|cancel|取消生成/i.test(label)) score += 12;
+          if (button.disabled === true || button.getAttribute('aria-disabled') === 'true') score -= 20;
+          if (score > 0) found.push(Object.assign({score:score}, info));
+          if (/cr-send-button/.test(cls) && !/--sending|--stop|_stop_|\bstop\b/i.test(cls) && !/停止|stop|cancel|取消生成/i.test(label)) {
+            send = Object.assign({ disabled:button.disabled === true || button.getAttribute('aria-disabled') === 'true' }, info);
+          }
+        }
+      }
+      found.sort(function(a,b){ return b.score-a.score; });
+      return { ok:true, composerCount:roots.length, editorVisible:editorVisible, stop:found[0]||null, send:send };
+    } catch (e) { return { ok:false, error:String(e) }; }
+  })()`, '读取官方会话控件失败');
+  const stopSessionGeneration = async (receipt) => {
+    if (!receipt || !receipt.userMessageId || !receipt.conversationId || !receipt.accountUid) throw new Error('需要本轮发送返回的会话回执');
+    if ((currentAccount() || {}).uid !== receipt.accountUid) throw new Error('账号已变化，无法停止该会话');
+    let snapshot = await readSession(receipt);
+    if (!snapshot) throw new Error('目标会话当前不可见，无法确认停止');
+    if (snapshot.conversationId !== receipt.conversationId) throw new Error('当前会话已变化，未点击停止');
+    if (!snapshot.busy) return { ok:true, alreadyIdle:true, conversationId:receipt.conversationId, requestId:receipt.requestId };
+    const control = await growthOfficialControlProbe();
+    const stop = control && control.ok && control.stop ? { ok:true, button:control.stop, count:1 } : { ok:false, error:control && control.error || '未找到可见的官方停止按钮' };
+    if (!stop || !stop.ok || !stop.button) throw new Error(stop && stop.error || '未找到官方停止按钮');
+    if (stop.button.score < 10) throw new Error('停止按钮候选不可信，未点击');
+    await withInput(async () => {
+      if (isCancelled() || (currentAccount() || {}).uid !== receipt.accountUid) throw new Error('停止前账号或运行状态已变化');
+      const current = await readSession(receipt);
+      if (!current || current.conversationId !== receipt.conversationId) throw new Error('停止前会话已变化，未点击');
+      if (!current.busy) return;
+      await cdpMouseClick('growth:sessionStop', stop.button.x, stop.button.y, { label: stop.button.label }, { skipMove: true });
+    });
+    const stopEnd = Date.now() + 20000;
+    let stopControlsClearedAt = 0;
+    while (Date.now() < stopEnd) {
+      snapshot = await readSession(receipt).catch(() => null);
+      if (snapshot && snapshot.conversationId !== receipt.conversationId) throw new Error('停止后会话发生变化，请检查 WorkBuddy');
+      if (snapshot && (!snapshot.busy || snapshot.cancelled)) {
+        return { ok:true, alreadyIdle:false, cancelled:snapshot.cancelled === true, conversationId:receipt.conversationId, requestId:receipt.requestId, confirmation:snapshot.cancelled ? 'cancelled' : 'session-idle' };
+      }
+      // WorkBuddy can lag its store terminal flag after the official stop control disappears.
+      // The DOM is only accepted after two stable observations while the same conversation remains selected.
+      const currentControl = await growthOfficialControlProbe().catch(() => null);
+      const controlsCleared = !!(snapshot && currentControl && currentControl.ok && currentControl.composerCount > 0 && !currentControl.stop && currentControl.send);
+      if (controlsCleared) {
+        if (!stopControlsClearedAt) stopControlsClearedAt = Date.now();
+        else if (Date.now() - stopControlsClearedAt >= 750) {
+          return { ok:true, alreadyIdle:false, cancelled:false, domConfirmed:true, conversationId:receipt.conversationId, requestId:receipt.requestId, confirmation:'official-stop-cleared' };
+        }
+      } else {
+        stopControlsClearedAt = 0;
+      }
+      await cancellableWait(250, isCancelled);
+    }
+    throw new Error('已点击停止一次，但未确认生成停止；不会重复点击');
+  };
   const sessionAction = async (op, detail) => {
     if (isCancelled()) throw new Error('任务已停止');
     if (op === 'session.wait') {
@@ -4211,6 +4405,1460 @@ function startAutomationRun(task, event = null) {
       }
     }
   };
+  // Growth tasks are coordinated by a fail-closed state machine in
+  // growth-plane.js. The helpers below only perform one UI action and never
+  // resend when server progress cannot be confirmed.
+  const growthRenderer = async (args, label) => evaluateRenderer(
+    String.raw`(function(args){
+      try {
+        function visible(el) {
+          if (!el || el.closest('.wbs-root')) return false;
+          var r = el.getBoundingClientRect(), s = getComputedStyle(el);
+          return r.width >= 8 && r.height >= 8 && r.bottom > 0 && r.right > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+        }
+        var selector = String(args.selector || '');
+        var elements = Array.from(document.querySelectorAll(selector)).filter(visible);
+        var text = String(args.contains || '');
+        if (text) elements = elements.filter(function(el){ var value = (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' '); return args.exact ? value === text : value.indexOf(text) >= 0; });
+        if (args.exclude) elements = elements.filter(function(el){ return (el.innerText || el.textContent || '').indexOf(String(args.exclude)) < 0; });
+        if (args.preferSmallest) elements.sort(function(a,b){ var ra=a.getBoundingClientRect(), rb=b.getBoundingClientRect(); return ra.width*ra.height-rb.width*rb.height; });
+        if (args.preferLargest) elements.sort(function(a,b){ var ra=a.getBoundingClientRect(), rb=b.getBoundingClientRect(); return rb.width*rb.height-ra.width*ra.height; });
+        var index = Math.max(0, Number(args.index) || 0);
+        var el = elements[index] || null;
+        if (!el) return { ok:false, count:elements.length, error:'未找到可见元素' };
+        if (el.disabled === true || el.getAttribute('aria-disabled') === 'true') return { ok:false, count:elements.length, error:'目标元素不可用' };
+        el.scrollIntoView({ block:'center', inline:'center' });
+        var rect = el.getBoundingClientRect();
+        return { ok:true, count:elements.length, x:rect.x+rect.width/2, y:rect.y+rect.height/2, text:(el.innerText || el.textContent || el.getAttribute('aria-label') || '').trim().replace(/\s+/g,' ').slice(0,160), className:(typeof el.className === 'string' ? el.className : '').slice(0,180) };
+      } catch (e) { return { ok:false, error:String(e) }; }
+    })` + '(' + JSON.stringify(args || {}) + ')', label);
+  const growthElement = (selector, options = {}, label = '查找页面元素失败') => growthRenderer({ selector, ...options }, label);
+  const growthWaitElement = async (selector, options = {}, timeoutMs = 15000) => {
+    const end = Date.now() + timeoutMs;
+    let value = null;
+    do {
+      value = await growthElement(selector, options);
+      if (value && value.ok) return value;
+      await cancellableWait(250, isCancelled);
+    } while (Date.now() < end);
+    throw new Error((options && options.contains ? options.contains + '：' : '') + '页面未出现' + (selector ? ' ' + selector : ''));
+  };
+  const growthWaitClickable = async (selector, options = {}, timeoutMs = 15000) => {
+    const end = Date.now() + timeoutMs;
+    let value = null;
+    do {
+      value = await growthElement(selector, options);
+      if (value && value.ok) return value;
+      await cancellableWait(250, isCancelled);
+    } while (Date.now() < end);
+    throw new Error((options && options.contains ? options.contains + '：' : '') + '控件未变为可用' + (selector ? ' ' + selector : ''));
+  };
+  const growthClickResolved = async (value, source = 'growth:click') => {
+    if (!value || !value.ok) throw new Error(value && value.error || '未找到可点击元素');
+    await withInput(async () => {
+      if (isCancelled()) throw new Error('任务已停止');
+      try {
+        await cdpMouseClick(source, value.x, value.y, { text: value.text, className: value.className }, { skipMove: false });
+      } catch (error) {
+        // A successful SPA click may invalidate the old CDP context before ACK.
+        // The caller's next readiness check decides whether it worked; never click twice.
+        if (!/Promise was collected|Execution context was destroyed|Cannot find (?:default execution context|context with specified id)/i.test(String(error && error.message || error))) throw error;
+      }
+    });
+    await cancellableWait(250, isCancelled);
+    return value;
+  };
+  const growthClick = async (selector, options = {}, source = 'growth:click') => growthClickResolved(await growthWaitElement(selector, options), source);
+  const growthClickDom = async (selector, options = {}, source = 'growth:dom-click') => {
+    const args = { selector, ...options };
+    const value = await evaluateRenderer(String.raw`(function(args){
+      try {
+        function visible(el) {
+          if (!el || el.closest('.wbs-root')) return false;
+          var r = el.getBoundingClientRect(), s = getComputedStyle(el);
+          return r.width >= 8 && r.height >= 8 && r.bottom > 0 && r.right > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+        }
+        var elements = Array.from(document.querySelectorAll(String(args.selector || ''))).filter(visible);
+        var text = String(args.contains || '');
+        if (text) elements = elements.filter(function(el){ var value = (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' '); return args.exact ? value === text : value.indexOf(text) >= 0; });
+        if (args.exclude) elements = elements.filter(function(el){ return (el.innerText || el.textContent || '').indexOf(String(args.exclude)) < 0; });
+        if (args.preferSmallest) elements.sort(function(a,b){ var ra=a.getBoundingClientRect(), rb=b.getBoundingClientRect(); return ra.width*ra.height-rb.width*rb.height; });
+        var index = Math.max(0, Number(args.index) || 0);
+        var el = elements[index] || null;
+        if (!el) return { ok:false, count:elements.length, error:'未找到可见元素' };
+        if (el.disabled === true || el.getAttribute('aria-disabled') === 'true') return { ok:false, count:elements.length, error:'目标元素不可用' };
+        el.scrollIntoView({ block:'center', inline:'center' });
+        el.click();
+        return { ok:true, count:elements.length, text:(el.innerText || el.textContent || el.getAttribute('aria-label') || '').trim().replace(/\s+/g,' ').slice(0,160), className:(typeof el.className === 'string' ? el.className : '').slice(0,180) };
+      } catch (e) { return { ok:false, error:String(e) }; }
+    })` + '(' + JSON.stringify(args) + ')', '激活页面控件失败');
+    if (!value || !value.ok) throw new Error(value && value.error || '激活页面控件失败');
+    appendRunLog(source + ':' + String(value.text || '').slice(0, 60));
+    await cancellableWait(450, isCancelled);
+    return value;
+  };
+  const growthTryClick = async (selector, options = {}, source = 'growth:try-click') => {
+    const value = await growthElement(selector, options);
+    if (!value || !value.ok) return null;
+    return growthClickResolved(value, source);
+  };
+  const growthClickText = async (text, selector = 'button,[role="button"],a,li,div,span', source = 'growth:text-click') => growthClick(selector, { contains:text, exact:false, preferSmallest:true }, source);
+  const growthNavigate = async (url) => {
+    const value = await evaluateRenderer(
+      String.raw`(function(args){
+        try {
+          var buffer = window.__workbuddyDeepLinkBuffer;
+          if (!buffer || !buffer.listeners) return { ok:false, error:'WorkBuddy 深链缓冲不可用' };
+          var listeners = Array.from(buffer.listeners);
+          if (!listeners.length) return { ok:false, error:'WorkBuddy 深链监听器不可用' };
+          buffer.token = (Number(buffer.token) || 0) + 1;
+          buffer.lastUpdatedAt = Date.now();
+          buffer.url = args.url;
+          for (var i = 0; i < listeners.length; i++) { try { listeners[i](args.url); } catch (_) {} }
+          return { ok:true };
+        } catch (e) { return { ok:false, error:String(e) }; }
+      })` + '(' + JSON.stringify({ url }) + ')',
+      '打开 WorkBuddy 页面失败'
+    );
+    if (!value || !value.ok) throw new Error(value && value.error || '无法打开 WorkBuddy 页面');
+    await cancellableWait(700, isCancelled);
+  };
+  const growthTypeInto = async (selector, text, options = {}) => {
+    const target = await growthWaitElement(selector, { ...options }, options.timeoutMs || 12000);
+    await withInput(async () => {
+      const focus = await evaluateRenderer(
+        String.raw`(function(args){
+          try {
+            function visible(el) { if (!el || el.closest('.wbs-root')) return false; var r=el.getBoundingClientRect(), s=getComputedStyle(el); return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'; }
+            var els=Array.from(document.querySelectorAll(args.selector)).filter(visible);
+            var el=els[Math.max(0, Number(args.index)||0)] || null;
+            if (!el) return {ok:false,error:'输入框未出现'};
+            el.focus();
+            if (el.select) el.select();
+            return {ok:true};
+          } catch (e) { return {ok:false,error:String(e)}; }
+        })` + '(' + JSON.stringify({ selector, index: options.index || 0 }) + ')',
+        '聚焦输入框失败'
+      );
+      if (!focus || !focus.ok) throw new Error(focus && focus.error || '无法聚焦输入框');
+      await cdpSend('Input.dispatchKeyEvent', { type:'rawKeyDown', commands:['selectAll'] });
+      await cdpSend('Input.dispatchKeyEvent', { type:'keyUp' });
+      await cdpSend('Input.dispatchKeyEvent', { type:'keyDown', key:'Backspace', code:'Backspace', windowsVirtualKeyCode:8 });
+      await cdpSend('Input.dispatchKeyEvent', { type:'keyUp', key:'Backspace', code:'Backspace', windowsVirtualKeyCode:8 });
+      if (text) await cdpSend('Input.insertText', { text:String(text) });
+    });
+    await cancellableWait(250, isCancelled);
+    return target;
+  };
+  // Cleanup helpers deliberately ignore the run's cancelled flag. A user stop
+  // must prevent further growth actions, but must never strand resources that
+  // this exact run created. Each call remains bounded and fails closed.
+  const growthCleanupWait = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, Number(ms) || 0)));
+  const growthCleanupNavigate = async (url) => {
+    const value = await evaluateRenderer(
+      String.raw`(function(args){
+        try {
+          var buffer = window.__workbuddyDeepLinkBuffer;
+          if (!buffer || !buffer.listeners) return { ok:false, error:'WorkBuddy 深链缓冲不可用' };
+          var listeners = Array.from(buffer.listeners);
+          if (!listeners.length) return { ok:false, error:'WorkBuddy 深链监听器不可用' };
+          buffer.token = (Number(buffer.token) || 0) + 1;
+          buffer.lastUpdatedAt = Date.now();
+          buffer.url = args.url;
+          for (var i = 0; i < listeners.length; i++) { try { listeners[i](args.url); } catch (_) {} }
+          return { ok:true };
+        } catch (e) { return { ok:false, error:String(e) }; }
+      })` + '(' + JSON.stringify({ url }) + ')',
+      '清理时打开 WorkBuddy 页面失败'
+    );
+    if (!value || !value.ok) throw new Error(value && value.error || '清理时无法打开 WorkBuddy 页面');
+    await growthCleanupWait(900);
+  };
+  const growthCleanupWaitElement = async (selector, options = {}, timeoutMs = 15000) => {
+    const end = Date.now() + timeoutMs;
+    let value = null;
+    do {
+      value = await growthElement(selector, options);
+      if (value && value.ok) return value;
+      await growthCleanupWait(250);
+    } while (Date.now() < end);
+    throw new Error((options && options.contains ? options.contains + '：' : '') + '页面未出现' + (selector ? ' ' + selector : ''));
+  };
+  const growthCleanupClick = async (selector, options = {}, source = 'growth:cleanup:click') => {
+    const value = await growthCleanupWaitElement(selector, options);
+    await withInput(async () => {
+      try {
+        await cdpMouseClick(source, value.x, value.y, { text: value.text, className: value.className }, { skipMove: false });
+      } catch (error) {
+        if (!/Promise was collected|Execution context was destroyed|Cannot find (?:default execution context|context with specified id)/i.test(String(error && error.message || error))) throw error;
+      }
+    });
+    await growthCleanupWait(300);
+    return value;
+  };
+  // Exact skill selection: prefer a real file path, then marketplace slug/id
+  // metadata. A display name alone is never enough to uninstall a user skill.
+  const growthSkillMatch = (skill, state) => {
+    // Rows are DOM projections; only a single row may match a stable identity.
+    // A display name is used solely to click after the identity is unique; it is
+    // never accepted as the identity itself.
+    if (!skill || !state || !state.ok) return null;
+    const rows = Array.isArray(state.rows) ? state.rows : [];
+    const filePath = String(skill.filePath || '').trim().toLowerCase().replace(/\\/g, '/').replace(/^\/+([a-z]:\/)/i, '$1');
+    const slug = String(skill.slug || '').trim();
+    const skillId = String(skill.skillId || '').trim();
+    const normalizePath = (value) => String(value || '').trim().toLowerCase()
+      .replace(/\\/g, '/')
+      .replace(/^\/+([a-z]:\/)/i, '$1')
+      .replace(/\/+$/, '');
+    const targetPath = normalizePath(filePath);
+    if (targetPath) {
+      const pathMatches = rows.filter((row) => normalizePath(row.filePath) === targetPath);
+      if (pathMatches.length === 1) return pathMatches[0];
+      if (pathMatches.length > 1) return null;
+    }
+    if (slug || skillId) {
+      const byMeta = rows.filter((row) => {
+        const track = String(row.track || '');
+        return (slug && track.includes(slug)) || (skillId && track.includes(skillId));
+      });
+      if (byMeta.length === 1) return byMeta[0];
+    }
+    return null;
+  };
+  const growthDismissOfficialModal = async (source = 'growth:modal') => {
+    const value = await evaluateRenderer(String.raw`(function(){
+      try {
+        function visible(el) {
+          if (!el || el.closest('.wbs-root')) return false;
+          var r = el.getBoundingClientRect(), s = getComputedStyle(el);
+          return r.width >= 16 && r.height >= 16 && r.bottom > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+        }
+        var dialogs = Array.from(document.querySelectorAll('[role="dialog"],.wb-modal')).filter(visible);
+        for (var i = 0; i < dialogs.length; i++) {
+          var close = Array.from(dialogs[i].querySelectorAll('.wb-modal__close,button[aria-label="关闭"],button[aria-label="Close"]')).find(visible);
+          if (close) {
+            var text = String(dialogs[i].innerText || dialogs[i].textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+            close.click();
+            return { ok:true, dismissed:true, count:dialogs.length, text:text };
+          }
+        }
+        return { ok:true, dismissed:false, count:dialogs.length };
+      } catch (e) { return { ok:false, error:String(e) }; }
+    })()`, '检查 WorkBuddy 弹窗失败');
+    if (!value || !value.ok) throw new Error(value && value.error || '检查 WorkBuddy 弹窗失败');
+    if (value.dismissed) {
+      appendRunLog(source + ':closed:' + String(value.text || "").slice(0, 100));
+      await cancellableWait(400, isCancelled);
+    }
+    return value;
+  };
+  const growthWaitComposer = async (timeoutMs = 20000) => {
+    const end = Date.now() + timeoutMs;
+    let probe = null;
+    do {
+      probe = await growthComposerProbe();
+      if (probe && probe.ok && probe.hasContent) return probe;
+      await cancellableWait(250, isCancelled);
+    } while (Date.now() < end);
+    throw new Error(probe && probe.error || '等待模板或专家预填内容超时');
+  };
+  const growthTemplateComposerState = async () => evaluateRenderer(String.raw`(function(){
+    try {
+      function visible(el) {
+        if (!el || el.closest('.wbs-root')) return false;
+        var r = el.getBoundingClientRect(), s = getComputedStyle(el);
+        return r.width >= 8 && r.height >= 8 && r.bottom > 0 && r.right > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+      }
+      var root = Array.from(document.querySelectorAll('.cr-input-box.wb-home-route__input-box')).find(visible) || null;
+      if (!root) return { ok:true, found:false, empty:false, hasContent:false };
+      var editor = Array.from(root.querySelectorAll('[contenteditable="true"],textarea')).find(visible) || null;
+      if (!editor) return { ok:true, found:true, empty:false, hasContent:false, error:'新任务输入框未出现' };
+      var clone = editor.cloneNode(true);
+      clone.querySelectorAll('[data-slate-placeholder="true"],[data-slate-zero-width]').forEach(function(node){ node.remove(); });
+      var text = editor.tagName === 'TEXTAREA' ? editor.value : (clone.innerText || clone.textContent || '');
+      text = String(text || '').replace(/[\uFEFF\u200B\u00A0]/g, '').trim();
+      var blocks = root.querySelectorAll('[data-contentblock]').length;
+      return { ok:true, found:true, empty:text.length === 0 && blocks === 0, hasContent:text.length > 0 || blocks > 0, textLength:text.length, blocks:blocks };
+    } catch (e) { return { ok:false, error:String(e) }; }
+  })()`, '读取新任务模板输入框失败');
+  const growthWaitCleanTemplateHome = async (timeoutMs = 15000) => {
+    const end = Date.now() + timeoutMs;
+    let state = null;
+    do {
+      state = await growthTemplateComposerState();
+      if (!state || !state.ok) throw new Error(state && state.error || '读取新任务模板输入框失败');
+      if (state.found && state.empty) return state;
+      await cancellableWait(250, isCancelled);
+    } while (Date.now() < end);
+    throw new Error('新任务模板输入框未清空，未选择模板');
+  };
+  const growthWaitTemplatePrefill = async (timeoutMs = 12000) => {
+    const end = Date.now() + timeoutMs;
+    let state = null;
+    do {
+      state = await growthTemplateComposerState();
+      if (!state || !state.ok) throw new Error(state && state.error || '读取模板预填内容失败');
+      if (state.found && state.hasContent) return state;
+      await cancellableWait(250, isCancelled);
+    } while (Date.now() < end);
+    throw new Error('模板点击后未检测到官方预填内容');
+  };
+  let growthStopAfterSend = true;
+  const growthSendPrefilled = async (label) => {
+    // Expert cards and expert teams prefill a composer inside their detail
+    // dialog. Try the composer first so a generic modal cleanup cannot close
+    // the very panel that owns the prefilled content.
+    try {
+      await growthWaitComposer(12000);
+    } catch (error) {
+      const cleanup = await growthDismissOfficialModal('growth:send:' + label + ':modal');
+      if (!cleanup || cleanup.dismissed !== true) throw error;
+      await growthWaitComposer();
+    }
+    const receipt = await sessionAction('session.sendPrefilled', {});
+    appendRunLog('growth:send:' + label + ':submitted');
+    return receipt;
+  };
+  const growthWaitProgressAndStop = async (task, before, receipt, options = {}) => {
+    const uid = String((currentAccount() || {}).uid || "");
+    if (!uid) throw new Error('没有可用账号');
+    const waitForFullReply = options.waitForFullReply === true;
+    const neverStop = options.neverStop === true;
+    const stopOnProgress = options.stopOnProgress === true && !neverStop;
+    const preStopMs = Math.max(3000, Math.min(60000, Number(options.preStopTimeoutMs) || 30000));
+    const requestedStopDelayMs = options.stopAfterSendMs == null ? 1800 : Number(options.stopAfterSendMs);
+    const stopDelayMs = waitForFullReply
+      ? 0
+      : growthStopAfterSend
+      ? Math.max(3000, Math.min(15000, Number.isFinite(requestedStopDelayMs) ? requestedStopDelayMs : 1800))
+      : preStopMs;
+    const postStopMs = Math.max(0, Math.min(180000, options.postStopTimeoutMs == null ? 150000 : Number(options.postStopTimeoutMs)));
+    const fullReplyTimeoutMs = Math.max(1000, Math.min(300000, Number(options.fullReplyTimeoutMs) || 300000));
+    let latest = null;
+    let progressed = false;
+    let loadError = null;
+    let reply = null;
+    let replyStarted = false;
+    let stopped = null;
+    let stopWarning = "";
+    const poll = async () => {
+      const tasks = await readGrowthTasksForUid(uid);
+      latest = tasks.find((item) => item.taskCode === task.taskCode) || null;
+      if (!latest) return false;
+      progressed = (Number(latest.current) || 0) > (Number(before.current) || 0) ||
+        latest.state === 'completed' || latest.state === 'claimed';
+      return progressed;
+    };
+    // Wait for the turn to finish, but keep reading server progress in parallel.
+    // WorkBuddy counts a growth unit once the turn has started; stopping after the
+    // counter moves saves the rest of the output without risking the count. The
+    // two onboarding tasks set neverStop so they always run to completion.
+    if (waitForFullReply && receipt && (stopOnProgress || neverStop)) {
+      let replySettled = false;
+      const replyPromise = sessionAction('session.wait', { receipt, timeoutMs: fullReplyTimeoutMs })
+        .then((value) => ({ ok: true, value }))
+        .catch((error) => ({ ok: false, error }));
+      while (!replySettled && !stopped) {
+        if (isCancelled()) throw new Error('任务已停止');
+        const winner = await Promise.race([
+          replyPromise,
+          cancellableWait(1000, isCancelled).then(() => ({ tick: true })),
+        ]);
+        if (winner && winner.tick) {
+          try { await poll(); } catch (error) { loadError = loadError || error; }
+          if (progressed && stopOnProgress && !stopped) {
+            appendRunLog('growth:progress-detected:' + task.taskCode + ':stopping');
+            try { stopped = await sessionAction('session.stop', { receipt }); }
+            catch (error) {
+              stopWarning = String(error && error.message || error).slice(0, 160);
+              appendRunLog('growth:stop:warning:' + stopWarning);
+            }
+          }
+        } else {
+          replySettled = true;
+          if (winner && winner.ok) {
+            reply = winner.value;
+            appendRunLog('growth:chat:reply-complete');
+          } else {
+            loadError = new Error('等待完整回复失败：' + String(winner && winner.error && winner.error.message || winner && winner.error || '未知错误').slice(0, 160));
+          }
+        }
+      }
+      // The server counter can commit up to a couple of minutes after the turn
+      // ends. Always keep polling to the deadline before declaring failure, and
+      // never resend while doing so.
+      const deadline = Date.now() + postStopMs;
+      while (!progressed && Date.now() < deadline) {
+        if (isCancelled()) throw new Error('任务已停止');
+        try { if (await poll()) break; } catch (error) { loadError = loadError || error; }
+        await cancellableWait(1500, isCancelled);
+      }
+    } else if (waitForFullReply && receipt) {
+      try {
+        reply = await sessionAction('session.wait', { receipt, timeoutMs: fullReplyTimeoutMs });
+        appendRunLog('growth:chat:reply-complete');
+      } catch (error) {
+        loadError = new Error('等待完整回复失败：' + String(error && error.message || error).slice(0, 160));
+      }
+      try { await poll(); } catch (error) { loadError = loadError || error; }
+    } else {
+      try {
+        const preStopDeadline = Date.now() + stopDelayMs;
+        const probeStartsAt = preStopDeadline - stopDelayMs + 3000;
+        while (!progressed && Date.now() < preStopDeadline) {
+          if (isCancelled()) throw new Error('任务已停止');
+          if (await poll()) break;
+          if (!waitForFullReply && receipt && Date.now() >= probeStartsAt) {
+            const snapshot = await readSession(receipt).catch(() => null);
+            replyStarted = !!(snapshot && snapshot.busy && snapshot.assistantId &&
+              String(snapshot.assistantId) !== String(receipt.baselineAssistantId || ''));
+          }
+          await cancellableWait(Math.min(1000, Math.max(100, preStopDeadline - Date.now())), isCancelled);
+        }
+        if (!waitForFullReply && receipt && !progressed && !replyStarted) {
+          const snapshot = await readSession(receipt).catch(() => null);
+          replyStarted = !!(snapshot && snapshot.busy && snapshot.assistantId &&
+            String(snapshot.assistantId) !== String(receipt.baselineAssistantId || ''));
+        }
+      } catch (error) {
+        loadError = error;
+      }
+      if (!progressed && !waitForFullReply && growthStopAfterSend && receipt && !loadError && replyStarted) {
+        try { stopped = await sessionAction('session.stop', { receipt }); }
+        catch (error) {
+          stopWarning = String(error && error.message || error).slice(0, 160);
+          appendRunLog('growth:stop:warning:' + stopWarning);
+        }
+      }
+      try {
+        const waitDelayMs = Number.isFinite(Number(options.waitAfterNoStopMs)) ? Math.max(0, Math.min(180000, Number(options.waitAfterNoStopMs))) : 30000;
+        const postStopDeadline = Date.now() + (stopped ? postStopMs : waitDelayMs);
+        while (!progressed && Date.now() < postStopDeadline) {
+          if (isCancelled()) throw new Error('任务已停止');
+          if (await poll()) break;
+          await cancellableWait(1000, isCancelled);
+        }
+      } catch (error) {
+        loadError = loadError || error;
+      }
+    }
+    if (loadError) {
+      if (!progressed) throw loadError;
+      appendRunLog('growth:reply-warning:' + String(loadError && loadError.message || loadError).slice(0, 160));
+    }
+    if (!progressed) throw new Error(waitForFullReply
+      ? '完整回复已结束但服务端未确认成长任务进度；不会重发'
+      : '发送后服务端未确认成长任务进度；已停止生成并等待迟到的服务端回执，仍无法确认且不会重发');
+    if (stopped) appendRunLog('growth:stop:' + (stopped.alreadyIdle ? 'already-idle' : stopped.cancelled ? 'cancelled' : 'confirmed'));
+    return { progressed, latest, stopped, stopWarning, reply };
+  };
+  const growthExpertPlans = [
+    { kind:'deeplink', id:'ex_GDl31WahyIH0' },
+    { kind:'deeplink', id:'ex_FbY5nlWTqDod' },
+    { kind:'deeplink', id:'ex_Weo3x2EZuSDm' },
+    { kind:'deeplink', id:'ex_WZY136wV5aMt' },
+    { kind:'search', query:'腾讯轻量云' },
+    { kind:'search', query:'无畏契约拼豆' },
+  ];
+  const growthClickExpertSummon = async (source) => {
+    // Clicking a card leaves the search results visible behind a detail layer.
+    // The official detail button must receive a DOM activation here: coordinate
+    // clicks can land on a smaller background card while the animated layer is
+    // still settling, leaving the detail visible without opening a composer.
+    await growthWaitElement('[role="dialog"] button,[role="dialog"] [role="button"],.wb-modal button,.wb-modal [role="button"]', { contains:'召唤', exact:true, preferSmallest:true, timeoutMs:12000 }, 12000);
+    const value = await evaluateRenderer(String.raw`(function(){
+      try {
+        function visible(el) {
+          if (!el || el.closest('.wbs-root')) return false;
+          var r = el.getBoundingClientRect(), s = getComputedStyle(el);
+          return r.width >= 8 && r.height >= 8 && r.bottom > 0 && r.right > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+        }
+        var dialogs = Array.from(document.querySelectorAll('[role="dialog"],.wb-modal')).filter(visible);
+        for (var d = dialogs.length - 1; d >= 0; d--) {
+          var buttons = Array.from(dialogs[d].querySelectorAll('button,[role="button"]')).filter(function(button){
+            return visible(button) && button.disabled !== true && button.getAttribute('aria-disabled') !== 'true' && String(button.innerText || button.getAttribute('aria-label') || '').trim() === '召唤';
+          });
+          if (buttons.length) {
+            var button = buttons[0];
+            button.click();
+            return { ok:true, scope:'dialog', count:dialogs.length, text:String(button.innerText || '').trim() };
+          }
+        }
+        return { ok:false, count:dialogs.length, error:'专家详情召唤按钮未出现' };
+      } catch (e) { return { ok:false, error:String(e) }; }
+    })()`, '点击专家详情召唤按钮失败');
+    if (!value || !value.ok) throw new Error(value && value.error || '专家详情召唤按钮未出现');
+    appendRunLog(source + ':summon-detail:' + String(value.text || '').slice(0, 40));
+    await cancellableWait(350, isCancelled);
+    return value;
+  };
+  const growthHandleExpertTeamUsage = async (source, allowConfirm) => {
+    const deadline = Date.now() + 10000;
+    do {
+      const value = await evaluateRenderer(String.raw`(function(args){
+        try {
+          function visible(el) {
+            if (!el || el.closest('.wbs-root')) return false;
+            var r = el.getBoundingClientRect(), s = getComputedStyle(el);
+            return r.width >= 8 && r.height >= 8 && r.bottom > 0 && r.right > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+          }
+          var overlay = Array.from(document.querySelectorAll('.ec-expert-usage-dialog-overlay')).find(visible) || null;
+          var continueButton = overlay && Array.from(overlay.querySelectorAll('button[data-track-id="expert_team_confirm_continue"]')).find(visible) || null;
+          if (!overlay || !continueButton) {
+            var composer = Array.from(document.querySelectorAll('.cr-input-box.wb-home-route__input-box [data-contentblock],.cr-input-box.wb-home-route__input-box [contenteditable="true"]')).find(visible) || null;
+            return { ok:true, shown:false, composerReady:!!composer };
+          }
+          var text = String(overlay.innerText || overlay.textContent || '').replace(/\s+/g, ' ').trim();
+          if (text.indexOf('“专家团”使用提示') < 0 || text.indexOf('积分消耗通常为“专家”的数倍') < 0) {
+            return { ok:false, error:'检测到非专家团使用提示，拒绝自动确认' };
+          }
+          if (continueButton.disabled === true || continueButton.getAttribute('aria-disabled') === 'true') {
+            return { ok:false, error:'专家团使用提示确认按钮不可用' };
+          }
+          if (args.allowConfirm) {
+            continueButton.click();
+            return { ok:true, shown:true, accepted:true, text:text.slice(0, 180) };
+          }
+          return { ok:true, shown:true, accepted:false, text:text.slice(0, 180) };
+        } catch (e) { return { ok:false, error:String(e) }; }
+      })` + '(' + JSON.stringify({ allowConfirm: allowConfirm === true }) + ')', '检查专家团使用提示失败');
+      if (!value || !value.ok) throw new Error(value && value.error || '检查专家团使用提示失败');
+      if (value.shown) {
+        if (!value.accepted) {
+          await evaluateRenderer(String.raw`(function(){
+            try {
+              var button = document.querySelector('.ec-expert-usage-dialog-overlay button[data-track-id="expert_team_confirm_cancel"]');
+              if (button) button.click();
+              return { ok:true };
+            } catch (e) { return { ok:false }; }
+          })()`, '取消专家团使用提示失败');
+          appendRunLog(source + ':usage-confirm-required');
+          return { status:'manual', reason:'官方提示专家团会消耗数倍积分；未开启专家团自动确认，已取消' };
+        }
+        appendRunLog(source + ':usage-confirm-accepted');
+        await cancellableWait(500, isCancelled);
+        return { status:'accepted' };
+      }
+      if (value.composerReady) return { status:'none' };
+      await cancellableWait(250, isCancelled);
+    } while (Date.now() < deadline);
+    return { status:'none' };
+  };
+  const growthUseExpertSearch = async (query, source) => {
+    let lastError = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await growthDismissOfficialModal(source + ':modal');
+        await growthNavigate('workbuddy://experts');
+        await growthWaitElement('input[placeholder="搜索专家"]', { timeoutMs:15000 }, 15000);
+        await growthTypeInto('input[placeholder="搜索专家"]', query, { timeoutMs:15000 });
+        await cancellableWait(350 * attempt, isCancelled);
+        await growthWaitElement('article[class*="_card_czjr9_"]', { contains:query, timeoutMs:15000 }, 15000);
+        await growthClick('article[class*="_card_czjr9_"]', { contains:query, index:0 }, source + ':result');
+        await growthClickExpertSummon(source);
+        return growthSendPrefilled(source);
+      } catch (error) {
+        lastError = error;
+        if (attempt >= 3) break;
+        appendRunLog(source + ':search-retry:' + attempt + ':' + String(error && error.message || error).slice(0, 100));
+        await cancellableWait(700, isCancelled);
+      }
+    }
+    throw lastError || new Error('专家搜索失败');
+  };
+  const growthUseExpertDeepLink = async (expertId, source) => {
+    await growthDismissOfficialModal(source + ':modal');
+    await growthNavigate('workbuddy://experts?expertId=' + encodeURIComponent(expertId));
+    await growthClickExpertSummon(source);
+    return growthSendPrefilled(source);
+  };
+  const growthAutomationWaitFullAccess = async (timeoutMs = 1500) => {
+    const deadline = Date.now() + timeoutMs;
+    do {
+      const dialog = await growthElement('.automation-full-access-confirm', {});
+      if (dialog && dialog.ok) return dialog;
+      await cancellableWait(200, isCancelled);
+    } while (Date.now() < deadline);
+    return null;
+  };
+  const growthAutomationCancelEditor = async (source) => {
+    await growthTryClick('.automation-full-access-confirm button', { contains:'取消', exact:true, preferSmallest:true }, source + ':full-access-cancel');
+    await cancellableWait(200, isCancelled);
+    await growthTryClick('.automation-editor-modal button', { contains:'取消', exact:true, preferSmallest:true }, source + ':editor-cancel');
+  };
+  const growthAutomationAcceptFullAccess = async (source) => {
+    const dialog = await growthAutomationWaitFullAccess(2500);
+    if (!dialog) return { shown:false, accepted:false };
+    await growthTryClick('.automation-full-access-confirm label,[role="checkbox"]', { contains:'我已了解风险', preferSmallest:true }, source + ':full-access-risk');
+    const allow = await growthWaitClickable('.automation-full-access-confirm button', { contains:'允许完全访问', exact:true, preferSmallest:true }, 5000);
+    await growthClickResolved(allow, source + ':full-access-allow');
+    await cancellableWait(500, isCancelled);
+    return { shown:true, accepted:true };
+  };
+  const growthExpandConversationHistory = async (source) => {
+    // The sidebar initially renders only the first few conversations. Template
+    // usage is counted per distinct template name, so the used-name check must
+    // expand the full history first; otherwise an already-used template looks new
+    // and the server correctly refuses to increment the counter.
+    let lastCount = -1;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const count = await evaluateRenderer('(function(){return document.querySelectorAll(".conversation-item").length;})()', '读取会话数量失败');
+      const numeric = Number(count) || 0;
+      if (numeric === lastCount) return numeric;
+      lastCount = numeric;
+      const more = await growthElement('button,[role="button"]', { contains:'查看更多', preferSmallest:true });
+      if (!more || !more.ok) return numeric;
+      await growthClickResolved(more, source + ':more');
+      await cancellableWait(900, isCancelled);
+    }
+    return lastCount;
+  };
+  const growthTemplateTried = new Set();
+  const growthTemplateCandidates = async (detailAttempt, alreadyCounted) => {
+    await growthExpandConversationHistory('growth:template:history');
+    // The growth counter records distinct template names. A conversation that
+    // already used a name does not increment the counter again. History is only
+    // a hint: cleanup deletes this run's conversations, so the sidebar may not
+    // contain names the server already counted. Always return every candidate in
+    // a deterministic order, preferring names absent from history.
+    const value = await evaluateRenderer(String.raw`(function(){
+      try {
+        function visible(el) {
+          if (!el || el.closest('.wbs-root')) return false;
+          var r = el.getBoundingClientRect(), s = getComputedStyle(el);
+          return r.width >= 8 && r.height >= 8 && r.bottom > 0 && r.right > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+        }
+        function text(el) {
+          return String(el && (el.innerText || el.textContent) || '').trim().replace(/\s+/g, ' ');
+        }
+        var elements = Array.from(document.querySelectorAll('.quick-actions__item')).filter(visible);
+        var actions = elements.map(function(el, index){ return { index:index, text:text(el) }; });
+        actions = actions.filter(function(item){ return item.text && item.text.indexOf('定时任务') < 0; });
+        var history = Array.from(document.querySelectorAll('.conversation-item')).map(text);
+        return { ok:true, actions:actions, history:history };
+      } catch (e) { return { ok:false, error:String(e) }; }
+    })()`, '读取模板使用历史失败');
+    if (!value || !value.ok) throw new Error(value && value.error || '读取模板使用历史失败');
+    const actions = Array.isArray(value.actions) ? value.actions : [];
+    if (!actions.length) throw new Error('当前没有可用模板');
+    const history = Array.isArray(value.history) ? value.history : [];
+    const unused = actions.filter((item) => !history.some((title) => String(title || '').includes(item.text)));
+    const offset = Math.max(0, (Number(alreadyCounted) || 0) + Math.max(0, (Number(detailAttempt) || 1) - 1));
+    const rotated = actions.map((item, index) => actions[(offset + index) % actions.length]);
+    const seen = new Set();
+    const ordered = [];
+    for (const item of [...unused, ...rotated]) {
+      if (!item || !item.text || seen.has(item.text)) continue;
+      seen.add(item.text);
+      ordered.push(item);
+    }
+    return ordered;
+  };
+  const growthSelectPreferredModel = async (model) => {
+    const value = String(model || '').trim();
+    if (!value) return null;
+    const accountUid = (currentAccount() || {}).uid;
+    if (!accountUid) return null;
+    try {
+      await growthNavigate('workbuddy://home');
+      const selection = await withInput(() => selectAutomationModelById(value, { accountUid }));
+      growthRememberModelSelection(selection);
+      appendRunLog('growth:model:selected:' + String(selection && selection.model || value));
+      return selection;
+    } catch (error) {
+      // An unavailable/free-model change must never block the growth task itself.
+      appendRunLog('growth:model:unavailable:' + String(error && error.message || error).slice(0, 120));
+      return null;
+    }
+  };
+  const growthTouchedConversations = [];
+  const rememberGrowthConversation = (receipt) => {
+    const id = String(receipt && receipt.conversationId || '').trim();
+    if (!id) return;
+    if (!growthTouchedConversations.some((item) => item.id === id)) {
+      growthTouchedConversations.push({ id, accountUid: String(receipt.accountUid || '') });
+    }
+  };
+  const growthCleanupConversations = async (options = {}) => {
+    return cleanupGrowthActivitySessions({
+      ids: growthTouchedConversations.map((item) => item.id),
+      removeActivitySessions: options.removeActivitySessions,
+      request: httpJson,
+      token: API_TOKEN,
+      baseUrl: 'http://127.0.0.1:' + ACTUAL_PORT,
+      log: appendRunLog,
+    });
+  };
+  const growthResourceState = {
+    installedSkillsBefore: null,
+    installedSkillsAfter: null,
+    installedSkillsBeforeReady: false,
+    installedSkillsAfterReady: false,
+    automationIdsBefore: null,
+    automationIdsAfter: null,
+    automationIdsBeforeReady: false,
+    automationIdsAfterReady: false,
+    modelSelection: null,
+  };
+  const growthSkillInstalledState = async () => {
+    if (!cdp.connected) return null;
+    return evaluateRenderer(String.raw`(function(){
+      try {
+        function visible(el) {
+          if (!el || el.closest('.wbs-root')) return false;
+          var r = el.getBoundingClientRect(), s = getComputedStyle(el);
+          return r.width >= 8 && r.height >= 8 && r.bottom > 0 && r.right > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+        }
+        var cards = Array.from(document.querySelectorAll('.sm-card.sm-card--installed')).filter(visible);
+        var rows = cards.map(function(card){
+          var name = card.querySelector('.sm-card-name');
+          var source = '';
+          try {
+            var track = JSON.parse(card.getAttribute('data-track-props') || '{}');
+            source = String(track.source || '').trim();
+          } catch (_) {}
+          var path = '';
+          var img = card.querySelector('.sm-card-icon img');
+          var raw = String(img && (img.getAttribute('src') || img.src) || '');
+          try { path = decodeURIComponent(raw.replace(/^local-file:\/\//i, '')).replace(/\/_icon\.[a-z0-9]+(?:\?.*)?$/i, '').replace(/\\_icon\.[a-z0-9]+(?:\?.*)?$/i, ''); } catch (_) { path = raw; }
+          return {
+            name: String((name && (name.innerText || name.textContent)) || source || '').trim().slice(0, 160),
+            source: source.slice(0, 160),
+            filePath: path ? path + '/SKILL.md' : '',
+            track: String(card.getAttribute('data-track-props') || '').slice(0, 500)
+          };
+        });
+        return { ok:true, page:'skills', rows:rows };
+      } catch (e) { return { ok:false, error:String(e) }; }
+    })()`, '读取已安装技能失败');
+  };
+  const growthAutomationIdsForUid = async (uid) => {
+    if (!SESSION_DB || !uid) return null;
+    const rows = await SESSION_DB.all(
+      'SELECT id FROM automations WHERE owner_user_id = ? AND deleted_at IS NULL ORDER BY created_at DESC',
+      [assertSessionAccountIdentity(uid)]
+    );
+    return normalizeAutomationIds(rows.map((row) => row.id));
+  };
+  const growthOpenInstalledSkills = async (source, useCleanupPath = false) => {
+    const navigate = useCleanupPath ? growthCleanupNavigate : growthNavigate;
+    const waitElement = useCleanupPath ? growthCleanupWaitElement : growthWaitElement;
+    const wait = useCleanupPath ? growthCleanupWait : ((ms) => cancellableWait(ms, isCancelled));
+    await navigate('workbuddy://experts?tab=skills');
+    await waitElement('[role="tab"],button', { timeoutMs:20000 }, 20000);
+    // The official skills surface has two "已安装" affordances: the outer
+    // segment leaves the page, while the installed-list header is a separate
+    // state. Prefer the list's own header/back control and verify by checking
+    // .sm-card--installed before deciding the page is ready.
+    const openInstalled = async () => {
+      const direct = await growthElement('.sm-card.sm-card--installed', {});
+      if (direct && direct.ok) return true;
+      const back = await growthElement('.sm-installed-topbar-nav', {});
+      if (back && back.ok) {
+        await (useCleanupPath ? growthCleanupClick : growthClick)('.sm-installed-topbar-nav', {}, source + ':back').catch(() => {});
+        await wait(700);
+        const cards = await growthElement('.sm-card.sm-card--installed', {});
+        if (cards && cards.ok) return true;
+      }
+      const installed = await growthElement('button,[role="button"]', { contains:'已安装', exact:false, preferSmallest:true });
+      if (installed && installed.ok) {
+        await (useCleanupPath ? growthCleanupClick : growthClick)('button,[role="button"]', { contains:'已安装', exact:false, preferSmallest:true }, source + ':tab').catch(() => {});
+        await wait(700);
+      }
+      const cards = await growthElement('.sm-card.sm-card--installed', {});
+      return !!(cards && cards.ok);
+    };
+    if (!(await openInstalled())) {
+      const state = await growthSkillInstalledState();
+      // A genuinely empty list is valid; return [] rather than failing closed.
+      if (state && state.ok && !state.rows.length) return state;
+      throw new Error('已安装技能列表未能打开');
+    }
+    let state = null;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      state = await growthSkillInstalledState();
+      if (state && state.ok) return state;
+      await wait(250);
+    }
+    throw new Error(state && state.error || '读取已安装技能失败');
+  };
+  const growthSnapshotSkills = async (phase, options = {}) => {
+    try {
+      const state = options.navigate === false
+        ? await growthSkillInstalledState()
+        : await growthOpenInstalledSkills('growth:resources:skills:' + phase, options.cleanup === true);
+      if (!state || !state.ok) throw new Error(state && state.error || '读取已安装技能失败');
+      const skills = snapshotInstalledSkills(state.rows);
+      if (phase === 'before') {
+        growthResourceState.installedSkillsBefore = skills;
+        growthResourceState.installedSkillsBeforeReady = true;
+      } else {
+        growthResourceState.installedSkillsAfter = skills;
+        growthResourceState.installedSkillsAfterReady = true;
+      }
+      appendRunLog('growth:resources:skills:' + phase + ':' + skills.length);
+      return skills;
+    } catch (error) {
+      if (phase === 'before') growthResourceState.installedSkillsBeforeReady = false;
+      else growthResourceState.installedSkillsAfterReady = false;
+      appendRunLog('growth:resources:skills:' + phase + '-failed:' + String(error && error.message || error).slice(0, 120));
+      return null;
+    }
+  };
+  const growthSnapshotAutomations = async (phase) => {
+    try {
+      const ids = await growthAutomationIdsForUid(currentAccount() && currentAccount().uid);
+      if (!Array.isArray(ids)) return null;
+      if (phase === 'before') {
+        growthResourceState.automationIdsBefore = ids;
+        growthResourceState.automationIdsBeforeReady = true;
+      } else {
+        growthResourceState.automationIdsAfter = ids;
+        growthResourceState.automationIdsAfterReady = true;
+      }
+      appendRunLog('growth:resources:automations:' + phase + ':' + ids.length);
+      return ids;
+    } catch (error) {
+      if (phase === 'before') growthResourceState.automationIdsBeforeReady = false;
+      else growthResourceState.automationIdsAfterReady = false;
+      appendRunLog('growth:resources:automations:' + phase + '-failed:' + String(error && error.message || error).slice(0, 120));
+      return null;
+    }
+  };
+  const growthRememberModelSelection = (selection) => {
+    if (!selection || selection.changed !== true) return;
+    if (!growthResourceState.modelSelection) growthResourceState.modelSelection = selection;
+  };
+  const growthPrepareResourceLedger = async () => {
+    growthResourceState.installedSkillsBefore = null;
+    growthResourceState.installedSkillsAfter = null;
+    growthResourceState.installedSkillsBeforeReady = false;
+    growthResourceState.installedSkillsAfterReady = false;
+    growthResourceState.automationIdsBefore = null;
+    growthResourceState.automationIdsAfter = null;
+    growthResourceState.automationIdsBeforeReady = false;
+    growthResourceState.automationIdsAfterReady = false;
+    growthResourceState.modelSelection = null;
+    await growthDismissOfficialModal('growth:resources:skills:before');
+    await growthSnapshotSkills('before');
+    await growthSnapshotAutomations('before');
+  };
+  const growthRestoreModelSelection = async (selection) => {
+    if (!selection || selection.changed !== true) return { restored:false, skipped:true };
+    const restored = await restoreAutomationNewTaskPreference(selection);
+    if (restored && restored.restored === true) {
+      appendRunLog('growth:resources:model:restored');
+      return restored;
+    }
+    appendRunLog('growth:resources:model:restore-unconfirmed');
+    return restored || { restored:false };
+  };
+  const growthUninstallSkill = async (skill) => {
+    if (!skill || !skill.name) throw new Error('技能名称不可用');
+    await growthCleanupNavigate('workbuddy://experts?tab=skills');
+    await growthCleanupWaitElement('.sm-card', { timeoutMs:20000 }, 20000);
+    const tab = await growthElement('button,[role="button"]', { contains:'已安装', exact:false, preferSmallest:true });
+    if (tab && tab.ok) await growthCleanupClick('button,[role="button"]', { contains:'已安装', exact:false, preferSmallest:true }, 'growth:resources:skills:tab');
+    await growthCleanupWaitElement('.sm-card.sm-card--installed', { timeoutMs:15000 }, 15000);
+    const current = await growthSkillInstalledState();
+    const target = growthSkillMatch(skill, current);
+    if (!target) throw new Error('本轮新增技能未能精确匹配，已保留');
+    const menu = await evaluateRenderer(String.raw`(function(args){
+      try {
+        function text(el) { return String(el && (el.innerText || el.textContent) || '').trim().replace(/\s+/g, ' '); }
+        function normalizePath(value) {
+          return String(value || '').trim().toLowerCase().replace(/\\/g, '/').replace(/^\/+([a-z]:\/)/i, '$1').replace(/\/+$/, '');
+        }
+        var cards = Array.from(document.querySelectorAll('.sm-card.sm-card--installed'));
+        var identityMatches = [];
+        for (var i = 0; i < cards.length; i++) {
+          var item = cards[i];
+          var img = item.querySelector('.sm-card-icon img');
+          var raw = String(img && (img.getAttribute('src') || img.src) || '');
+          var path = '';
+          try { path = decodeURIComponent(raw.replace(/^local-file:\/\//i, '')).replace(/\/_icon\.[a-z0-9]+(?:\?.*)?$/i, '').replace(/\\_icon\.[a-z0-9]+(?:\?.*)?$/i, ''); } catch (_) { path = raw; }
+          var pathMatch = !!args.filePath && normalizePath(path ? path + '/SKILL.md' : '') === normalizePath(args.filePath);
+          var source = '';
+          try { source = String(JSON.parse(item.getAttribute('data-track-props') || '{}').source || ''); } catch (_) {}
+          // A file path is authoritative. Several marketplace skills can share
+          // the same source, so source must never widen an available path match.
+          var sourceMatch = !args.filePath && !!args.source && !!source && source === args.source;
+          if (pathMatch || sourceMatch) identityMatches.push(item);
+        }
+        if (identityMatches.length !== 1) return { ok:false, error: identityMatches.length ? '技能身份不唯一' : '技能卡片已不存在' };
+        var card = identityMatches[0];
+        var button = card.querySelector('.sm-card-menu-btn');
+        if (!button) return { ok:false, error:'技能菜单按钮不存在' };
+        button.click();
+        return { ok:true };
+      } catch (e) { return { ok:false, error:String(e) }; }
+    })()` + '(' + JSON.stringify({ filePath: target.filePath || '', source: target.source || '' }) + ')', '打开技能菜单失败');
+    if (!menu || !menu.ok) throw new Error(menu && menu.error || '打开技能菜单失败');
+    await growthCleanupWait(300);
+    const clicked = await evaluateRenderer(String.raw`(function(){
+      try {
+        function text(el) { return String(el && (el.innerText || el.textContent) || '').trim(); }
+        var items = Array.from(document.querySelectorAll('.sm-card-menu .sm-card-menu-item--danger'));
+        var item = items.find(function(node){ return text(node) === '卸载'; });
+        if (!item) return { ok:false, error:'官方卸载项未出现' };
+        item.click();
+        return { ok:true };
+      } catch (e) { return { ok:false, error:String(e) }; }
+    })()`, '点击技能卸载失败');
+    if (!clicked || !clicked.ok) throw new Error(clicked && clicked.error || '点击技能卸载失败');
+    await growthCleanupWait(500);
+    const confirm = await evaluateRenderer(String.raw`(function(){
+      try {
+        function text(el) { return String(el && (el.innerText || el.textContent) || '').trim().replace(/\s+/g, ' '); }
+        var dialog = Array.from(document.querySelectorAll('._dialogContainer_peiew_21,[role="dialog"],.wb-modal'))
+          .find(function(item){ return text(item).indexOf('确认卸载已选技能') >= 0 && text(item).indexOf('卸载后的技能将从已安装列表') >= 0; });
+        if (!dialog) return { ok:false, error:'卸载确认框未出现' };
+        var button = Array.from(dialog.querySelectorAll('button')).find(function(item){ return text(item) === '确认卸载'; });
+        if (!button) return { ok:false, error:'确认卸载按钮未出现' };
+        button.click();
+        return { ok:true };
+      } catch (e) { return { ok:false, error:String(e) }; }
+    })()`, '确认技能卸载失败');
+    if (!confirm || !confirm.ok) throw new Error(confirm && confirm.error || '确认技能卸载失败');
+    const deadline = Date.now() + 30000;
+    do {
+      await growthCleanupWait(500);
+      const state = await growthSkillInstalledState();
+      if (state && state.ok && !growthSkillMatch(skill, state)) {
+        appendRunLog('growth:resources:skill:removed:' + target.name);
+        return true;
+      }
+    } while (Date.now() < deadline);
+    throw new Error('技能卸载后未从已安装列表消失');
+  };
+  const growthRemoveAutomationIds = async (ids) => {
+    const uid = assertSessionAccountIdentity((currentAccount() || {}).uid || '');
+    const allowed = normalizeAutomationIds(ids);
+    if (!allowed.length) return { removed:[], failed:[] };
+    const rows = await SESSION_DB.all(
+      'SELECT id, name FROM automations WHERE owner_user_id = ? AND deleted_at IS NULL AND id IN (' + allowed.map(() => '?').join(',') + ')',
+      [uid, ...allowed]
+    );
+    const live = new Set(rows.map((row) => String(row.id || '')));
+    const removed = [];
+    const failed = [];
+    for (const id of allowed) {
+      if (!live.has(id)) { failed.push(id); continue; }
+      const result = await SESSION_DB.run(
+        'UPDATE automations SET deleted_at = ? WHERE id = ? AND owner_user_id = ? AND deleted_at IS NULL',
+        [Date.now(), id, uid]
+      );
+      if (!result || Number(result.changes) !== 1) { failed.push(id); continue; }
+      const check = await SESSION_DB.all(
+        'SELECT id FROM automations WHERE id = ? AND owner_user_id = ? AND deleted_at IS NOT NULL',
+        [id, uid]
+      );
+      if (!check.length) { failed.push(id); continue; }
+      removed.push(id);
+    }
+    if (removed.length) {
+      appendRunLog('growth:resources:automation:removed:' + removed.length);
+      try {
+        await growthCleanupNavigate('workbuddy://automation');
+        await growthCleanupWait(400);
+      } catch (_) {}
+    }
+    if (failed.length) appendRunLog('growth:resources:automation:failed:' + failed.length);
+    return { removed, failed };
+  };
+  const growthTaskServerConfirmed = (result, taskCode) => {
+    if (!result || !result.summary || !Array.isArray(result.tasks)) return false;
+    const summary = result.summary;
+    if (Array.isArray(summary.failed) && summary.failed.some((item) => item && item.taskCode === taskCode)) return false;
+    const task = result.tasks.find((item) => item && item.taskCode === taskCode);
+    return !!task && (task.state === 'completed' || task.state === 'claimed');
+  };
+  const growthCleanupCreatedResources = async (result, growthOptions = {}) => {
+    const cleanup = { accountUid:(currentAccount() || {}).uid || '', summary:null };
+    const skillConfirmed = growthTaskServerConfirmed(result, 'skill_1');
+    const automationConfirmed = growthTaskServerConfirmed(result, 'automation_1');
+
+    // Capture the after-state first. readiness flags cannot become true until the
+    // snapshot actually completes, so ledger eligibility must be computed last.
+    if (skillConfirmed) {
+      await growthSnapshotSkills('after', { cleanup:true }).catch(() => null);
+    } else if (growthResourceState.installedSkillsBeforeReady) {
+      // Do not pass an unconfirmed after-snapshot: cleanup must never infer a new
+      // skill from a partial page. Keep the resource until the server confirms it.
+      appendRunLog('growth:resources:skills:kept-unconfirmed');
+    }
+
+    if (automationConfirmed) {
+      await growthSnapshotAutomations('after').catch(() => null);
+    } else if (growthResourceState.automationIdsBeforeReady) {
+      appendRunLog('growth:resources:automations:kept-unconfirmed');
+    }
+
+    const skillLedgerReady = !!(growthResourceState.installedSkillsBeforeReady &&
+      growthResourceState.installedSkillsAfterReady && skillConfirmed);
+    const automationLedgerReady = !!(growthResourceState.automationIdsBeforeReady &&
+      growthResourceState.automationIdsAfterReady && automationConfirmed);
+
+    if (!skillLedgerReady) appendRunLog('growth:resources:skills:kept-ledger-unready');
+    if (!automationLedgerReady) appendRunLog('growth:resources:automations:kept-ledger-unready');
+    try {
+      cleanup.summary = await cleanupGrowthResources({
+        accountUid: cleanup.accountUid,
+        sessionIds: growthTouchedConversations.map((item) => item.id),
+        removeActivitySessions: growthOptions.removeActivitySessions !== false,
+        installedSkillsBefore: skillLedgerReady ? growthResourceState.installedSkillsBefore : null,
+        installedSkillsAfter: skillLedgerReady ? growthResourceState.installedSkillsAfter : null,
+        automationIdsBefore: automationLedgerReady ? growthResourceState.automationIdsBefore : null,
+        automationIdsAfter: automationLedgerReady ? growthResourceState.automationIdsAfter : null,
+        modelSelection: growthResourceState.modelSelection,
+        removeSessions: (options) => growthCleanupConversations({ removeActivitySessions: options.removeActivitySessions }),
+        uninstallSkill: (skill) => growthUninstallSkill(skill),
+        removeAutomations: (ids) => growthRemoveAutomationIds(ids),
+        restoreModel: (selection) => growthRestoreModelSelection(selection),
+        log: appendRunLog,
+      });
+    } catch (error) {
+      appendRunLog('growth:resources:cleanup-error:' + String(error && error.message || error).slice(0, 140));
+      cleanup.error = String(error && error.message || error).slice(0, 160);
+    }
+    return cleanup;
+  };
+  const growthPerformTask = async (task, detail) => {
+    const action = detail && detail.action || {};
+    const before = detail && detail.before || {};
+    const remaining = Math.max(1, Number(detail && detail.remaining) || 1);
+    const current = Math.max(0, Number(before.current) || 0);
+    // 任务列表是按下单时的账号读的，页面动作却作用在「当前」账号上。
+    // 中途被别的自动化切走账号时，动作会做到别人头上、进度却记在原账号，
+    // 结果既像「重复完成」又像「没反应」。宁可停下也不要串号。
+    const expectedUid = String(detail && detail.expectedUid || '');
+    if (expectedUid) {
+      const liveUid = String((currentAccount() || {}).uid || '');
+      if (liveUid && liveUid !== expectedUid) throw new Error('账号已变化（当前 ' + liveUid + '，任务目标 ' + expectedUid + '），已停止成长任务');
+    }
+    await growthDismissOfficialModal('growth:task:' + String(task.taskCode || 'unknown') + ':modal');
+    // Prefer a cheap/free model when the preset asks for one. Chat sends set the
+    // model on the new conversation itself; prefilled flows inherit the new-task
+    // preference selected here, cutting output cost while the counter is pending.
+    if (detail.model && action.kind !== 'chat') await growthSelectPreferredModel(detail.model);
+    // Server progress is the source of truth. The send receipt already proves
+    // that WorkBuddy accepted the request, so stop generation after a short
+    // grace period and keep polling the server for a late counter update.
+    const finishSent = async (receipt, overrides = {}) => {
+      const stopAfterSendMs = action.kind === 'chat' ? 1200 : 2000;
+      rememberGrowthConversation(receipt);
+      const progress = await growthWaitProgressAndStop(task, before, receipt, {
+        stopAfterSendMs,
+        postStopTimeoutMs:120000,
+        waitForFullReply: action.waitForFullReply === true,
+        stopOnProgress: action.stopOnProgress === true,
+        neverStop: action.neverStop === true,
+        fullReplyTimeoutMs:300000,
+        ...overrides,
+      });
+      return { status:'completed', kind:action.kind, send:{ receipt, progress } };
+    };
+    switch (action.kind) {
+      case 'chat': {
+        await growthNavigate('workbuddy://chat');
+        const waitForFullReply = action.waitForFullReply === true;
+        const message = action.message || (waitForFullReply ? 'hello' : '1+1=');
+        let receipt;
+        try {
+          receipt = await sessionAction('session.create', { message, model: detail.model || undefined });
+        } catch (error) {
+          // Model selection happens before the send, so a missing/renamed free
+          // model is safe to fall back from. Never retry after a real send error.
+          if (!detail.model || !/模型|model/i.test(String(error && error.message || error))) throw error;
+          appendRunLog('growth:model:fallback-default:' + String(error && error.message || error).slice(0, 120));
+          receipt = await sessionAction('session.create', { message });
+        }
+        appendRunLog('growth:chat:submitted' + (waitForFullReply ? ':wait-for-full-reply' : ':stop-after-send'));
+        return finishSent(receipt);
+      }
+      case 'playbook': {
+        await growthDismissOfficialModal('growth:playbook:modal');
+        await growthNavigate('workbuddy://playbook');
+        await growthClick('.wb-community-card', { index:0 }, 'growth:playbook:card');
+        await growthClick('.wb-community-detail-cta-main', { index:0, contains:'做同款' }, 'growth:playbook:cta');
+        return finishSent(await growthSendPrefilled('playbook'));
+      }
+      case 'expert-deeplink': {
+        if (!action.expertId) throw new Error('专家 ID 缺失');
+        return finishSent(await growthUseExpertDeepLink(action.expertId, 'growth:expert'));
+      }
+      case 'expert-search':
+        if (!action.query) throw new Error('专家搜索词缺失');
+        return finishSent(await growthUseExpertSearch(action.query, 'growth:expert-search'));
+      case 'expert-any': {
+        const plan = growthExpertPlans[current % growthExpertPlans.length];
+        const receipt = plan.kind === 'search'
+          ? await growthUseExpertSearch(plan.query, 'growth:expert-any')
+          : await growthUseExpertDeepLink(plan.id, 'growth:expert-any');
+        return finishSent(receipt);
+      }
+      case 'expert-team': {
+        await growthNavigate('workbuddy://experts');
+        await growthClick('button,[role="button"]', { contains:'专家团', exact:true, preferSmallest:true }, 'growth:expert-team:tab');
+        await growthWaitElement('article[class*="_card_czjr9_"]', { timeoutMs:20000 }, 20000);
+        await growthClick('article[class*="_card_czjr9_"]', { index:current % 6 }, 'growth:expert-team:card');
+        await growthClickExpertSummon('growth:expert-team');
+        const usage = await growthHandleExpertTeamUsage('growth:expert-team', detail.allowExpertTeamConfirm === true);
+        if (usage.status === 'manual') return usage;
+        return finishSent(await growthSendPrefilled('expert-team'));
+      }
+      case 'skill': {
+        await growthDismissOfficialModal('growth:skill:modal');
+        await growthNavigate('workbuddy://experts?tab=skills');
+        await growthWaitElement('.sm-card', { timeoutMs:30000 }, 30000);
+        await growthClick('button', { contains:'已安装', exact:false, preferSmallest:true }, 'growth:skill:installed-tab');
+        const beforeSkills = snapshotInstalledSkills((await growthSkillInstalledState() || {}).rows || []);
+        let installed = await growthElement('.sm-card.sm-card--installed', {});
+        let installedNow = beforeSkills;
+        if (!installed || !installed.ok || !installed.count) {
+          await growthClick('button', { contains:'推荐', exact:true, preferSmallest:true }, 'growth:skill:recommended-tab');
+          await growthWaitElement('.sm-card .sm-add-btn', { timeoutMs:15000 }, 15000);
+          await growthClick('.sm-card .sm-add-btn', { index:0 }, 'growth:skill:install');
+          await cancellableWait(1500, isCancelled);
+          await growthClick('button', { contains:'已安装', exact:false, preferSmallest:true }, 'growth:skill:installed-tab-after-install');
+          await growthWaitElement('.sm-card.sm-card--installed', { timeoutMs:45000 }, 45000);
+          const afterState = await growthSkillInstalledState();
+          if (!afterState || !afterState.ok) throw new Error('安装后无法读取已安装技能');
+          installedNow = snapshotInstalledSkills(afterState.rows);
+        }
+        const added = diffInstalledSkills(beforeSkills, installedNow);
+        if (added.length > 1) throw new Error('本轮新增技能不唯一，已停止选择以免误点');
+        if (added.length === 1) {
+          const exact = growthSkillMatch(added[0], await growthSkillInstalledState());
+          if (!exact) throw new Error('本轮新增技能未能精确匹配，已停止选择');
+          await growthClickDom('.sm-card.sm-card--installed .sm-card-name', { contains:exact.name, exact:true, preferSmallest:true }, 'growth:skill:installed-card');
+        } else {
+          await growthClickDom('.sm-card.sm-card--installed .sm-card-name', { index:0 }, 'growth:skill:installed-card');
+        }
+        await growthWaitElement('.sm-skill-detail-overlay', { timeoutMs:15000 }, 15000);
+        await growthWaitElement('.sm-skill-detail-btn--primary', { contains:'去试试', timeoutMs:15000 }, 15000);
+        await growthClickDom('.sm-skill-detail-btn--primary', { contains:'去试试', preferSmallest:true }, 'growth:skill:try');
+        await growthWaitComposer(20000);
+        return finishSent(await growthSendPrefilled('skill'));
+      }
+      case 'skill-share': {
+        // 官方成长任务 skill_share：只做「技能详情 → 分享 → 复制链接」。
+        // 复制链接是纯本地剪贴板动作，不会给任何好友发消息；服务端是否
+        // 计数交给 growth-plane 在动作后重新读取进度，失败即停止且不重试。
+        const source = 'growth:skill-share';
+        await growthDismissOfficialModal(source + ':modal');
+        // V5.9.x 起官方成长任务给出的跳转地址是 workbuddy://skill；旧的
+        // workbuddy://experts?tab=skills 只会停在「专家」tab，.sm-card 永不出现。
+        await growthNavigate('workbuddy://skill');
+        await growthWaitElement('.sm-card', { timeoutMs: 30000 }, 30000);
+        const closeOverlays = async () => {
+          await growthTryClick('.sm-skill-share-close', {}, source + ':close-share').catch(() => null);
+          await growthTryClick('.sm-skill-detail-close', {}, source + ':close-detail').catch(() => null);
+        };
+        // 分享链接需要上传审核 + 创建链接两步，期间「复制链接」按钮是 disabled。
+        // 用结构 + 文案双重定位，避免依赖 i18n 文案或 :has() 支持。
+        const readCopyLinkButton = () => evaluateRenderer(String.raw`(function(){
+          try {
+            var overlay = document.querySelector('.sm-skill-share-overlay');
+            if (!overlay) return { ok:false, error:'分享面板未打开' };
+            var buttons = Array.from(overlay.querySelectorAll('button'));
+            var btn = buttons.find(function(el){
+              return el.querySelector('.sm-skill-share-copy-inner') ||
+                /复制链接|复制分享链接|Copy (share )?link/i.test((el.innerText || el.textContent || '').trim());
+            });
+            if (!btn) return { ok:false, error:'未找到复制链接按钮' };
+            if (btn.disabled === true || btn.getAttribute('aria-disabled') === 'true') {
+              return { ok:false, pending:true, error:'分享链接仍在生成' };
+            }
+            btn.setAttribute('data-wbs-share-copy', '1');
+            return { ok:true, text:(btn.innerText || '').trim().replace(/\s+/g, ' ').slice(0,80) };
+          } catch (e) { return { ok:false, error:String(e) }; }
+        })()`, '读取分享面板复制链接按钮失败');
+        // 技能页默认展示「精选技能」市场列表，公开技能既能通过分享门槛，
+        // 也避免上传本地私有技能内容；「已安装」只作为兜底视图。
+        const groups = [
+          { tab: '', exact: true, cards: '.sm-card .sm-card-name' },
+          { tab: '已安装', exact: true, cards: '.sm-card .sm-card-name' },
+        ];
+        let reason = '';
+        let fatal = false;
+        for (const group of groups) {
+          await closeOverlays();
+          if (group.tab) await growthTryClick('button', { contains: group.tab, exact: group.exact, preferSmallest: true }, source + ':' + group.tab + '-tab').catch(() => null);
+          let listing = null;
+          try { listing = await growthWaitElement(group.cards, { timeoutMs: 15000 }, 15000); }
+          catch (error) { reason = String(error && error.message || error); continue; }
+          const limit = Math.min(Math.max(1, Number(listing.count) || 1), 6);
+          for (let index = 0; index < limit; index += 1) {
+            if (isCancelled()) throw new Error('任务已停止');
+            try {
+              await closeOverlays();
+              await growthClickDom(group.cards, { index }, source + ':card');
+              await growthWaitElement('.sm-skill-detail-overlay', { timeoutMs: 12000 }, 12000);
+              const entry = await growthElement('.sm-skill-detail-btn--share', {});
+              if (!entry || !entry.ok) { reason = '该技能没有可用的分享入口'; continue; }
+              await growthClickDom('.sm-skill-detail-btn--share', { preferSmallest: true }, source + ':entry');
+              await growthWaitElement('.sm-skill-share-overlay', { timeoutMs: 20000 }, 20000);
+              let copyState = null;
+              const copyDeadline = Date.now() + 120000;
+              do {
+                copyState = await readCopyLinkButton();
+                if (copyState && copyState.ok) break;
+                await cancellableWait(1000, isCancelled);
+              } while (Date.now() < copyDeadline);
+              if (!copyState || !copyState.ok) {
+                // 面板已打开但链接始终不可复制，多为账号/审核状态问题，
+                // 换技能也不会改变结果，立即放弃并保留人工入口。
+                fatal = true;
+                throw new Error(String(copyState && copyState.error || '分享链接未生成'));
+              }
+              await growthClickDom('button[data-wbs-share-copy="1"]', {}, source + ':copy');
+              appendRunLog(source + ':copied:' + String(copyState.text || '').slice(0, 40));
+              await cancellableWait(800, isCancelled);
+              await closeOverlays();
+              return { status: 'completed', kind: action.kind };
+            } catch (error) {
+              reason = String(error && error.message || error);
+              appendRunLog(source + ':candidate-failed:' + index + ':' + reason.slice(0, 100));
+              if (fatal) break;
+            }
+          }
+          if (fatal) break;
+        }
+        await closeOverlays();
+        return { status: 'manual', reason: '未能自动完成技能分享（' + (reason || '未找到分享入口') + '）；请在技能详情页手动点击「分享」→「复制链接」' };
+      }
+      case 'template': {
+        await growthDismissOfficialModal('growth:template:modal');
+        const candidates = (await growthTemplateCandidates(detail.attempt, current))
+          .filter((item) => !growthTemplateTried.has(item.text));
+        if (!candidates.length) throw new Error('本次运行已尝试全部可见模板；不会重复发送');
+        let lastError = null;
+        let lastResult = null;
+        // A used template name is silently ignored by the growth counter. Try at
+        // most three distinct names, one send each, and let the server progress
+        // decide. Never resend the same name in this run.
+        for (const choice of candidates.slice(0, 3)) {
+          growthTemplateTried.add(choice.text);
+          try {
+            await growthNavigate('workbuddy://home');
+            await growthWaitCleanTemplateHome(20000);
+            await growthWaitElement('.quick-actions__item', { exclude:'定时任务', timeoutMs:20000 }, 20000);
+            const clicked = await growthClickDom('.quick-actions__item', { contains: choice.text, exact: true, preferSmallest: true }, 'growth:template');
+            const prefill = await growthWaitTemplatePrefill(10000);
+            appendRunLog('growth:template:prefilled:' + String(choice.text || clicked.text || '').slice(0, 30) + ':blocks=' + prefill.blocks);
+            const result = await finishSent(await growthSendPrefilled('template'), { postStopTimeoutMs:35000 });
+            lastResult = result;
+            break;
+          } catch (error) {
+            lastError = error;
+            appendRunLog('growth:template:candidate-failed:' + String(choice.text || '').slice(0, 30) + ':' + String(error && error.message || error).slice(0, 100));
+          }
+        }
+        if (lastResult) return lastResult;
+        throw lastError || new Error('模板发送后未检测到服务端进度');
+      }
+      case 'automation': {
+        const source = 'growth:automation';
+        const automationName = 'WorkDaddy 成长任务验证';
+        const automationPrompt = '只回复 OK。不要调用任何工具，不要读取或修改任何文件。';
+        await growthDismissOfficialModal('growth:automation:modal');
+        await growthNavigate('workbuddy://automation');
+        await growthClick('.atm-create-btn', { index:0 }, source + ':create');
+        await growthWaitElement('.automation-editor-modal[role="dialog"]', { timeoutMs:20000 }, 20000);
+        await growthTypeInto('.automation-editor-modal input.atm-modal-input[placeholder="输入任务名称"]', automationName, { timeoutMs:10000 });
+        await growthTypeInto('.automation-editor-modal [contenteditable="true"]', automationPrompt, { timeoutMs:10000 });
+        // Scheduled automation is inherently recurring. Select the one-shot mode
+        // so this growth-only probe cannot leave a daily job behind.
+        await growthClick('.automation-editor-modal .atm-schedule-v2-trigger', { contains:'重复', exact:false, index:0 }, source + ':schedule');
+        await growthWaitElement('.atm-freq-menu-popover', { timeoutMs:5000 }, 5000);
+        await growthClick('.atm-freq-menu-popover button,[role="option"],li', { contains:'单次', exact:true, preferSmallest:true }, source + ':single');
+        const confirm = await growthWaitClickable('.automation-editor-modal button', { contains:'确定', exact:true, preferSmallest:true }, 10000);
+        await growthClickResolved(confirm, source + ':confirm');
+        const fullAccess = await growthAutomationWaitFullAccess(1800);
+        if (fullAccess && detail.allowFullAccessConfirm !== true) {
+          await growthAutomationCancelEditor(source);
+          appendRunLog(source + ':manual-full-access');
+          return { status:'manual', reason:'官方要求确认完全访问；为避免扩大权限，已取消创建' };
+        }
+        if (fullAccess) await growthAutomationAcceptFullAccess(source);
+        await growthWaitElement('body', { contains:automationName, timeoutMs:12000 }, 12000);
+        const stillOpen = await growthElement('.automation-editor-modal', {});
+        if (stillOpen && stillOpen.ok) throw new Error('自动化任务保存后编辑弹窗仍未关闭');
+        appendRunLog('growth:automation:created');
+        return { status:'completed', kind:action.kind };
+      }
+      case 'discover-app': {
+        await growthNavigate('workbuddy://home?openBuddySwitcher=true');
+        await growthWaitElement('.industry-template-switcher__popover', { timeoutMs:20000 }, 20000);
+        if (task.taskCode === 'Buddy_App_QQ') {
+          const search = await growthTryClick('input[placeholder="Buddy 应用"]', { index:0 }, 'growth:app:search');
+          if (search) await growthTypeInto('input[placeholder="Buddy 应用"]', 'QQ', { timeoutMs:5000 });
+        }
+        await growthClick('button.industry-template-switcher__item[data-template-id]', { index:0, exclude:'空白' }, 'growth:app:item');
+        await cancellableWait(1500, isCancelled);
+        // Opening a Buddy App may show an application-consent dialog. Close it
+        // without granting permissions; the discovery task already counted.
+        await growthDismissOfficialModal('growth:app:modal');
+        const probe = await growthComposerProbe().catch(() => null);
+        if (probe && probe.ok && probe.hasContent) return finishSent(await growthSendPrefilled('discover-app'));
+        appendRunLog('growth:app:opened');
+        return { status:'completed', kind:action.kind };
+      }
+      case 'library': {
+        await growthNavigate('workbuddy://library');
+        try {
+          // Accounts with existing artifacts show a document feed title.
+          // Empty accounts instead show a clickable "Workbuddy资料库介绍"
+          // guide card. Both open the same official HTML artifact.
+          const title = await growthWaitElement('.doc-feed-doc-title-pc,.wb-home-guide-card-html-pc,.wb-home-guide-card-title-pc', { contains:'资料库介绍', exact:false, preferSmallest:true, timeoutMs:30000 }, 30000);
+          await growthClickDom('.doc-feed-doc-title-pc,.wb-home-guide-card-html-pc,.wb-home-guide-card-title-pc', { contains:'资料库介绍', exact:false, preferSmallest:true, timeoutMs:30000 }, 'growth:library:feed-title');
+        } catch (_) {
+          // Older surfaces expose the document tree directly and have no feed title.
+          await growthWaitElement('*', { contains:'WorkBuddy资料库介绍.html', exact:false, preferSmallest:true, timeoutMs:30000 }, 30000);
+          await growthClickText('WorkBuddy资料库介绍.html', 'a,button,[role="button"],li,div,span', 'growth:library:entry');
+        }
+        const frame = await growthWaitElement('iframe', { preferLargest:true, timeoutMs:30000 }, 30000);
+        // The library guide is an iframe whose internal scroller does not expose a
+        // stable selector. Scroll it through its own DOM first. A CDP wheel is only
+        // a best-effort fallback: Input.dispatchMouseEvent can lose its ACK when the
+        // artifact renderer swaps execution contexts, which previously hung the
+        // entire growth run forever. The task only needs the document opened and
+        // read, so a failed wheel must not fail or block the task.
+        const scrollLibrary = async () => evaluateRenderer(String.raw`(function(){
+          try {
+            var frame = Array.from(document.querySelectorAll('iframe')).filter(function(el){
+              var r = el.getBoundingClientRect();
+              return r.width > 0 && r.height > 0;
+            }).sort(function(a,b){
+              var ra=a.getBoundingClientRect(), rb=b.getBoundingClientRect();
+              return rb.width*rb.height-ra.width*ra.height;
+            })[0];
+            if (!frame) return { ok:false, error:'未找到资料库阅读框' };
+            var win = null, doc = null;
+            try { win = frame.contentWindow; doc = frame.contentDocument || (win && win.document); } catch (_) {}
+            if (!win || !doc) return { ok:false, error:'资料库阅读框不可访问' };
+            var roots = [doc.scrollingElement, doc.documentElement, doc.body].filter(Boolean);
+            var before = Math.max.apply(null, roots.map(function(el){ return Number(el.scrollTop)||0; }).concat([Number(win.scrollY)||0]));
+            try { win.scrollTo(0, before + Math.max(900, (win.innerHeight||800) * 0.9)); } catch (_) {}
+            roots.forEach(function(el){ try { el.scrollTop = before + Math.max(900, (win.innerHeight||800) * 0.9); } catch (_) {} });
+            var after = Math.max.apply(null, roots.map(function(el){ return Number(el.scrollTop)||0; }).concat([Number(win.scrollY)||0]));
+            return { ok:true, before:before, after:after };
+          } catch (e) { return { ok:false, error:String(e) }; }
+        })()`, '资料库滚动失败');
+        const domScroll = scrollLibrary && scrollLibrary.ok ? scrollLibrary : null;
+        if (domScroll) {
+          appendRunLog('growth:library:dom-scrolled:' + String(domScroll.before) + '->' + String(domScroll.after));
+        } else {
+          appendRunLog('growth:library:dom-scroll-unavailable');
+        }
+        // Fallback only when DOM scrolling did not move the document. Keep the
+        // wheel short and bounded so a lost CDP ACK can never wedge the run.
+        if (!domScroll || Number(domScroll.after) <= Number(domScroll.before)) {
+          await withInput(async () => {
+            try {
+              await cdpMouseClick('growth:library:focus', frame.x, frame.y, { className:frame.className }, { skipMove:false });
+              for (let index = 0; index < 3; index++) {
+                if (isCancelled()) throw new Error('任务已停止');
+                await Promise.race([
+                  cdpSend('Input.dispatchMouseEvent', { type:'mouseWheel', x:frame.x, y:frame.y, deltaX:0, deltaY:900 }),
+                  new Promise((_, reject) => setTimeout(() => reject(new Error('CDP 滚轮调用超时')), 1500)),
+                ]).catch((error) => appendRunLog('growth:library:wheel-warning:' + String(error && error.message || error).slice(0, 120)));
+                await cancellableWait(80, isCancelled);
+              }
+            } catch (error) {
+              appendRunLog('growth:library:wheel-unavailable:' + String(error && error.message || error).slice(0, 120));
+            }
+          });
+        }
+        await cancellableWait(1500, isCancelled);
+        appendRunLog('growth:library:scrolled');
+        return { status:'completed', kind:action.kind };
+      }
+      case 'wait':
+        return { status:'waiting', reason:action.label };
+      case 'manual':
+        return { status:'manual', reason:action.label };
+      default:
+        throw new Error('未实现的成长任务页面动作：' + String(action.kind || 'unknown'));
+    }
+  };
+  const growthComplete = async (growthOptions = {}) => {
+    if (PROFILE.capabilities.growthDaily !== true) throw new Error('当前客户端不支持 WorkBuddy 成长计划');
+    const account = currentAccount();
+    if (!account || !account.uid) throw new Error('没有可用账号');
+    const accountUid = account.uid;
+    // 账号级互斥：并发跑第二个成长任务只会在服务端进度已变更后才可能发现重复，
+    // 代价是重复发送。这里直接拒绝，让调用方（如 account.forEach）跳过该账号。
+    const lockKey = String(accountUid);
+    if (growthAccountLocks.has(lockKey)) throw new Error('该账号的成长计划正在执行中，已跳过以避免重复完成');
+    growthAccountLocks.add(lockKey);
+    const stopAfterSend = growthOptions.stopAfterSend !== false;
+    growthStopAfterSend = stopAfterSend;
+    // Only conversations created by this run may ever be deleted by cleanup.
+    growthTouchedConversations.length = 0;
+    let result = null;
+    let failure = null;
+    try {
+      await growthPrepareResourceLedger();
+      result = await runGrowthPlane({
+        loadTasks: () => readGrowthTasksForUid(accountUid),
+        acceptTasks: (codes) => acceptGrowthTasksForUid(accountUid, codes),
+        claimTask: (task) => claimGrowthTaskForUid(accountUid, task.taskCode),
+        performTask: (task, detail) => growthPerformTask(task, {
+          ...detail,
+          expectedUid: accountUid,
+          stopAfterSend,
+          allowFullAccessConfirm: growthOptions.allowFullAccessConfirm === true,
+          allowExpertTeamConfirm: growthOptions.allowExpertTeamConfirm === true,
+          model: growthOptions.model || '',
+        }),
+        wait: (ms) => cancellableWait(ms, isCancelled),
+        now: Date.now,
+        isCancelled,
+        log: appendRunLog,
+        onProgress: (progress) => {
+          run.growth = progress;
+          if (progress.phase === 'performing') appendRunLog('growth:task:' + progress.task.taskCode + ':attempt:' + progress.attempt + ':' + progress.action);
+          else if (progress.phase === 'progress') appendRunLog('growth:progress:' + progress.task.taskCode + ':' + progress.before.current + '->' + progress.after.current);
+          else if (progress.phase === 'claiming') appendRunLog('growth:claim:' + progress.task.taskCode);
+        },
+      }, growthOptions);
+      run.growth = { phase:'finished', summary:result.summary };
+      appendRunLog('growth:finished:waiting=' + result.summary.waiting.length + ':manual=' + result.summary.manual.length + ':failed=' + result.summary.failed.length + ':claimed=' + result.summary.claimedThisRun);
+    } catch (error) {
+      failure = error;
+      appendRunLog('growth:failed:' + String(error && error.message || error).slice(0, 180));
+    } finally {
+      // 清理阶段异常不能把账号锁一起带走，否则该账号之后再也跑不了成长计划。
+      let cleanup = null;
+      try {
+        cleanup = await growthCleanupCreatedResources(result, growthOptions);
+      } catch (cleanupError) {
+        appendRunLog('growth:cleanup:failed:' + String(cleanupError && cleanupError.message || cleanupError).slice(0, 120));
+      }
+      if (result && cleanup && cleanup.summary) {
+        result.summary.cleanup = cleanup.summary;
+        if (run.growth && run.growth.summary) run.growth.summary.cleanup = cleanup.summary;
+        const deleted = Number(cleanup.summary.sessions && cleanup.summary.sessions.removed) || 0;
+        if (deleted) {
+          result.summary.cleanedConversations = deleted;
+          if (run.growth && run.growth.summary) run.growth.summary.cleanedConversations = deleted;
+          try {
+            await growthCleanupNavigate('workbuddy://home');
+            await refreshWorkBuddySessionList(accountUid, 'growth-cleanup');
+          } catch (refreshError) {
+            appendRunLog('growth:cleanup:refresh-failed:' + String(refreshError && refreshError.message || refreshError).slice(0, 120));
+          }
+        }
+      }
+      growthAccountLocks.delete(lockKey);
+    }
+    if (failure) throw failure;
+    return result;
+  };
+
   // Compatibility aliases retain the historical New Task send behavior.
   const sessionSendCurrent = async message => sessionAction('session.create',{message});
   const sessionWaitReply = async detail => sessionAction('session.wait',{...detail,receipt:lastReceipt});
@@ -4243,7 +5891,7 @@ function startAutomationRun(task, event = null) {
   run.cleanupNotifications = runNotifier.cleanup;
   const publicAccounts = () => listAccounts(DATA_DIR).map(a => ({uid:a.uid,nickname:a.nickname,isPrimary:primaryAccountStore.get()===a.uid}));
   const publicCurrent = () => { const a = currentAccount(); return a ? {uid:a.uid,nickname:a.nickname,isPrimary:primaryAccountStore.get()===a.uid} : null; };
-  const runDeps = { runId: id, sessionAction, primaryAccount: async () => publicAccounts().find(a=>a.isPrimary) || null, dismissToast: runNotifier.dismiss, completionReport, event, orderCheckinAccounts: (accounts) => accountCreditCache.order(accounts), listAccounts: async () => publicAccounts(), currentAccount: publicCurrent, accountSwitch: (account, detail) => withInput(() => automationSwitchAccount(account, {
+  const runDeps = { runId: id, sessionAction, growthComplete, primaryAccount: async () => publicAccounts().find(a=>a.isPrimary) || null, dismissToast: runNotifier.dismiss, completionReport, event, orderCheckinAccounts: (accounts) => accountCreditCache.order(accounts), listAccounts: async () => publicAccounts(), currentAccount: publicCurrent, accountSwitch: (account, detail) => withInput(() => automationSwitchAccount(account, {
     restore: !!(detail && detail.restore),
     isCancelled: detail && detail.restore ? () => false : isCancelled,
     onProgress: progress => {
@@ -13921,6 +15569,23 @@ const sessionCwdRepairTimer = setInterval(() => {
   repairMissingSessionWorkspaces().catch((error) => log('[sessions-cwd-repair] 定时修复失败: ' + error.message));
 }, 5000);
 sessionCwdRepairTimer.unref && sessionCwdRepairTimer.unref();
+// 「文件修改前备份」按被改动的文件全量留底，一次大批量移动（例如清理 C 盘）就能
+// 在单个会话里留下十几 GB，而且不会过期。启动后与每 6 小时做一次体积体检，
+// 超限会话回收撤销快照；会话消息/任务/产物不动，只失去该会话的历史撤销能力。
+const runSessionBackupPrune = () => pruneSessionBackups(PROFILE.dataRoot)
+  .then((result) => {
+    if (!result.pruned.length) return;
+    const mb = Math.round(result.freedBytes / 1024 / 1024);
+    // 体积统计到上限就停（避免为了报数字把十几 GB 全枚举一遍），所以只报“至少”。
+    const detail = result.pruned.map((row) => row.id.slice(0, 8) + '(' + (row.capped ? '≥' : '') + Math.round(row.bytes / 1024 / 1024) + 'MB)').join(', ');
+    log(`[session-backup-prune] 回收 ${result.pruned.length} 个会话的超额修改备份，释放 ${mb}MB（未逐字节统计）: ${detail}`);
+    for (const item of result.skipped) log(`[session-backup-prune] 跳过 ${item.id.slice(0, 8)}: ${item.reason}${item.error ? ' ' + item.error : ''}`);
+  })
+  .catch((error) => log('[session-backup-prune] 体检失败: ' + (error && error.message || error)));
+const sessionBackupPruneWarmup = setTimeout(runSessionBackupPrune, 90 * 1000);
+sessionBackupPruneWarmup.unref && sessionBackupPruneWarmup.unref();
+const sessionBackupPruneTimer = setInterval(runSessionBackupPrune, 6 * 60 * 60 * 1000);
+sessionBackupPruneTimer.unref && sessionBackupPruneTimer.unref();
 log('WorkBuddy 多账号切换器启动 (CDP 模式)');
 log(`登录信息文件: ${currentAuthFile() || '(未唯一确认)'}`);
 log(`备份目录: ${DATA_DIR}`);
@@ -13929,7 +15594,7 @@ updateDebug('daemon-start', { authFile: currentAuthFile(), dataDir: DATA_DIR, ap
 if (PROFILE.capabilities.builtinAutomations === false) {
   removeBuiltinTasks(DATA_DIR);
 } else {
-  for (const preset of ['close-buddy-popups.json', ...(PROFILE.capabilities.accounts ? ['keep-accounts-active.json'] : []), ...(PROFILE.id === 'workbuddy-cn' || PROFILE.id === 'codebuddy-cn' ? ['buddy-travel.json', 'daily-account-checkin.json'] : [])]) {
+  for (const preset of ['close-buddy-popups.json', ...(PROFILE.capabilities.accounts ? ['keep-accounts-active.json'] : []), ...(PROFILE.id === 'workbuddy-cn' || PROFILE.id === 'codebuddy-cn' ? ['buddy-travel.json', 'daily-account-checkin.json'] : []), ...(PROFILE.id === 'workbuddy-cn' ? ['growth-one-click-current.json', 'growth-one-click-all.json', 'growth-one-click-current-full.json', 'growth-one-click-all-full.json'] : [])]) {
     try {
       const result = installBuiltinTask(DATA_DIR, path.join(__dirname, 'builtin/automations', preset), PROFILE);
       if (result && result.status === 'upgraded') log(`[automation] 内置任务已升级: ${preset} (revision ${result.revision})`);
