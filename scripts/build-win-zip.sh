@@ -297,6 +297,8 @@ else
 fi
 # 3.3) 排除开发/临时文件 + scripts\ 内旧版安装/卸载入口副本。
 rm -rf "$STAGE/scripts/win/probe" "$STAGE/scripts/win/probe/"* 2>/dev/null || true
+# 排除本地维护备份目录，避免 *.bak 旧版 daemon/inject 混入发布包。
+rm -rf "$STAGE/scripts/.backup-"* 2>/dev/null || true
 rm -f "$STAGE/scripts/Install-WorkDaddy.cmd" "$STAGE/scripts/Start-WorkDaddy.cmd" "$STAGE/scripts/Stop-WorkDaddy.cmd" "$STAGE/scripts/Uninstall-WorkDaddy.cmd" 2>/dev/null || true
 find "$STAGE" -name '*.log' -delete 2>/dev/null || true
 find "$STAGE" -name '.DS_Store' -delete 2>/dev/null || true
