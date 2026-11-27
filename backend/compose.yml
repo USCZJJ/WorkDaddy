@@ -1,0 +1,20 @@
+services:
+  distribution:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${HOST_BIND_ADDRESS:-0.0.0.0}:${HOST_PORT:-18090}:8080"
+    environment:
+      PORT: 8080
+      DATA_DIR: /app/data
+      ASSET_DIR: /app/assets
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?Set the public HTTPS URL}
+      DISTRIBUTION_PUBLISH_TOKEN: ${DISTRIBUTION_PUBLISH_TOKEN:?Set a random publish token}
+      DISTRIBUTION_ADMIN_TOKEN: ${DISTRIBUTION_ADMIN_TOKEN:?Set a separate random admin token}
+    volumes:
+      - distribution-data:/app/data
+      - distribution-assets:/app/assets
+
+volumes:
+  distribution-data:
+  distribution-assets:

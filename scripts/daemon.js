@@ -762,20 +762,18 @@ async function selectCdpPort(logFn = log) {
   return port;
 }
 
-/* ================= 自动更新（GitHub Releases 检查 + 下载 + 辅助脚本替换） =================
- * 业界标准（Sparkle 同款链路）：daemon 定时请求 GitHub Releases API 取最新 tag/资产，
+/* ================= 自动更新（项目方更新中心检查 + 下载 + 辅助脚本替换） =================
+ * daemon 只请求项目方自建更新中心的版本清单，
  * 面板红点提示 → 用户点更新 → daemon 下载 dmg + SHA-256 校验 → 挂载拷贝出新 app →
  * 写 apply-update.sh 由独立脚本接管替换（运行中的 app 无法自删，必须由外部脚本完成）→ relaunch。
  */
-const UPDATE_REPO = process.env.WBSWITCH_UPDATE_REPO || 'babygoton/WorkDaddy';
-// 更新源降级链：GitHub 优先，请求失败（超时/非 200/解析失败）自动降级 Gitee 国内镜像。
-// 检测与下载始终使用同一个源；下载 URL 只允许从这两个白名单 origin 派生，不信任响应里的任意 URL。
+const UPDATE_BASE_URL = String(process.env.WORKDADDY_UPDATE_BASE_URL || 'http://192.168.6.78:18090').replace(/\/+$/, '');
+// 只保留一个项目方更新源。服务不可用时保持当前版本，不回退到官方版本源。
 const UPDATE_SOURCES = [
-  { id: 'github', api: `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, downloadRoot: `https://github.com/${UPDATE_REPO}/releases/download` },
-  { id: 'gitee', api: `https://gitee.com/api/v5/repos/${UPDATE_REPO}/releases/latest`, downloadRoot: `https://gitee.com/${UPDATE_REPO}/releases/download` },
+  { id: 'self-hosted', api: `${UPDATE_BASE_URL}/api/v1/updates/latest`, downloadRoot: UPDATE_BASE_URL },
 ];
-const UPDATE_API = UPDATE_SOURCES[0].api; // 首选源（日志/调试兼容保留）
-const UPDATE_CHECK_INTERVAL = 6 * 3600 * 1000; // 每 6 小时检查一次（GitHub 未认证限流 60 次/h）
+const UPDATE_API = UPDATE_SOURCES[0].api;
+const UPDATE_CHECK_INTERVAL = 6 * 3600 * 1000;
 const UPDATE_REQ_TIMEOUT = 10000; // 网络超时，超时静默失败不阻塞面板
 const UPDATE_DIR = path.join(DATA_DIR, 'update'); // 下载/解包目录
 const UPDATE_CHECK_CACHE = path.join(DATA_DIR, 'update-check.json');
@@ -798,19 +796,20 @@ const updateState = {
   error: null,
   checkedAt: 0,
   attemptId: null,
-  source: null, // 本次/上次检查成功的更新源（github | gitee），用于粘性优先与面板展示
+  source: null,
+  baseOfficialVersion: null,
 };
 let updateTimer = null;
 let updateDownloadPromise = null;
 let updateApplyPromise = null;
 
-// 启动时读取上次成功的更新源（粘性源）：下次检查优先用它，避免 GitHub 不通时每次都白等一次超时。
+// 启动时读取上次成功的更新源，仅用于面板诊断。
 try {
   const c = JSON.parse(fs.readFileSync(UPDATE_CHECK_CACHE, 'utf8'));
   if (c && UPDATE_SOURCES.some((s) => s.id === c.source)) updateState.source = c.source;
 } catch (_) {}
 
-// 源尝试顺序：粘性源优先，其余按 UPDATE_SOURCES 定义顺序补齐
+// 保留统一的源顺序接口，实际只存在项目方更新中心。
 function updateSourceOrder() {
   const head = UPDATE_SOURCES.find((s) => s.id === updateState.source);
   return head ? [head, ...UPDATE_SOURCES.filter((s) => s !== head)] : UPDATE_SOURCES;
@@ -911,11 +910,11 @@ function semverCompare(a, b) {
   return 0;
 }
 
-// 带超时的 HTTPS GET（返回 statusCode + body + headers）
+// 带超时的 HTTP(S) GET（返回 statusCode + body + headers）
 function httpsGet(url, timeoutMs) {
   return new Promise((resolve, reject) => {
     const mod = url.startsWith('https:') ? require('https') : require('http');
-    const req = mod.get(url, { headers: { 'User-Agent': 'WorkDaddy/' + DAEMON_VERSION, Accept: 'application/vnd.github+json' } }, (res) => {
+    const req = mod.get(url, { headers: { 'User-Agent': 'WorkDaddy/' + DAEMON_VERSION, Accept: 'application/json' } }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8'), headers: res.headers }));
@@ -953,41 +952,37 @@ function expectedUpdateSha256() {
   return updateState.dmgSha256 || parseSha256(updateState.notes);
 }
 
-// 多源同时可用时取最高版本；同版本优先使用带安装包的候选。
-function selectBestUpdateCandidate(candidates) {
-  return (candidates || []).filter((candidate) => candidate && candidate.latest).sort((a, b) => {
-    const version = semverCompare(b.latest, a.latest);
-    if (version) return version;
-    return (Number(!!b.asset) - Number(!!a.asset)) || (Number(a.order) || 0) - (Number(b.order) || 0);
-  })[0] || null;
-}
-
-function selectUpdateAsset(source, rel) {
-  const assets = (rel.assets || []).filter((a) =>
-    a && typeof a.name === 'string' &&
-    typeof a.browser_download_url === 'string' &&
-    a.browser_download_url.startsWith(source.downloadRoot + '/')
-  );
+function selectUpdateAsset(source, manifest, latest) {
+  const assets = Array.isArray(manifest.assets) ? manifest.assets : [];
   const packageName = PROFILE.packageName || ({'workbuddy-cn':'WorkDaddy','workbuddy-ai':'WorkDaddy-AI','codebuddy-cn':'CodeDaddy-CN','codebuddy-intl':'CodeDaddy'})[PROFILE.id];
   if (!packageName) return null;
-  const matches = (asset, suffix) => asset.name.startsWith(packageName + '-') &&
-    new RegExp('^' + packageName + '-' + suffix + '$', 'i').test(asset.name);
-  return IS_WIN
-    ? (assets.find(a=>matches(a, 'Setup-\\d+\\.\\d+\\.\\d+\\.exe')) ||
-       assets.find(a=>matches(a, '\\d+\\.\\d+\\.\\d+-win64\\.zip')) || null)
-    : (assets.find(a=>matches(a, '\\d+\\.\\d+\\.\\d+\\.dmg')) || null);
+  const expectedType = IS_WIN ? 'setup' : IS_MAC ? 'dmg' : 'deb';
+  const expectedName = IS_WIN
+    ? `${packageName}-Setup-${latest}.exe`
+    : IS_MAC ? `${packageName}-${latest}.dmg` : `${packageName}-${latest}.deb`;
+  const asset = assets.find((item) => item && item.type === expectedType && item.fileName === expectedName);
+  if (!asset || !asset.downloadUrl || !normalizeAssetSha256(asset.sha256)) return null;
+  let downloadUrl;
+  try {
+    downloadUrl = new URL(asset.downloadUrl);
+    if (downloadUrl.origin !== new URL(UPDATE_BASE_URL).origin || !downloadUrl.pathname.includes('/api/v1/updates/assets/')) return null;
+  } catch (_) {
+    return null;
+  }
+  return { ...asset, downloadUrl: downloadUrl.toString() };
 }
 
-function makeUpdateCandidate(source, rel, order) {
-  const latest = String(rel.tag_name || '').replace(/^v/, '');
+function makeUpdateCandidate(source, manifest) {
+  const latest = String(manifest.latestVersion || '');
   if (!latest) return null;
-  const notes = (rel.body || '').slice(0, 2000);
-  const asset = selectUpdateAsset(source, rel);
+  const notes = String(manifest.notes || '').slice(0, 2000);
+  const asset = selectUpdateAsset(source, manifest, latest);
   return {
-    source, order, rel, latest, notes, asset,
-    dmgUrl: asset ? `${source.downloadRoot}/${rel.tag_name}/${asset.name}` : null,
+    source, manifest, latest, notes, asset,
+    dmgUrl: asset ? asset.downloadUrl : null,
     dmgSize: asset ? (Number(asset.size) || 0) : 0,
-    dmgSha256: asset ? (normalizeAssetSha256(asset.digest) || parseSha256Map(notes)[asset.name] || parseSha256(notes)) : null,
+    dmgSha256: asset ? normalizeAssetSha256(asset.sha256) : null,
+    baseOfficialVersion: manifest.baseOfficialVersion || null,
   };
 }
 
@@ -1011,70 +1006,72 @@ function checkUpdate(force) {
   }
   updateState.status = 'checking';
   updateState.message = '正在检查更新…';
-  const order = updateSourceOrder();
-  updateDebug('check-start', { force: !!force, current: DAEMON_VERSION, sources: order.map((s) => s.id) });
-  const attempts = order.map((source, orderIndex) => httpsGet(source.api).then(({ status, body }) => {
-    if (status !== 200) {
-      throw new Error('Releases API ' + status + (status === 404 ? '（仓库暂无 Release）' : ''));
-    }
-    return makeUpdateCandidate(source, JSON.parse(body), orderIndex);
-  }).catch((err) => {
-    log(`[update] ${source.id} 源检查失败: ${err.message}`);
-    updateDebug('check-source-failed', { source: source.id, api: source.api, error: err.message });
-    return null;
-  }));
-  return Promise.all(attempts)
-    .then((candidates) => {
-      const latestCandidate = selectBestUpdateCandidate(candidates);
-      if (!latestCandidate) throw new Error('所有更新源均不可用');
-      const packageCandidate = selectBestUpdateCandidate(candidates.filter((candidate) =>
-        candidate && candidate.asset && semverCompare(candidate.latest, latestCandidate.latest) === 0
-      ));
-      const selectedCandidate = packageCandidate || latestCandidate;
-      updateState.latest = latestCandidate.latest;
-      updateState.hasUpdate = semverCompare(latestCandidate.latest, DAEMON_VERSION) > 0;
-      updateState.source = selectedCandidate.source.id;
-      updateState.releaseUrl = selectedCandidate.rel.html_url || (selectedCandidate.source.id === 'gitee' ? `https://gitee.com/${UPDATE_REPO}/releases` : null);
-      updateState.notes = latestCandidate.notes;
-      updateState.dmgUrl = packageCandidate ? packageCandidate.dmgUrl : null;
-      updateState.dmgSize = packageCandidate ? packageCandidate.dmgSize : 0;
-      updateState.dmgSha256 = packageCandidate ? packageCandidate.dmgSha256 : null;
-      updateState.assetName = packageCandidate && packageCandidate.asset ? packageCandidate.asset.name : null;
-      updateState.checkedAt = Date.now();
-      updateState.status = 'idle';
-      updateState.message = updateState.hasUpdate ? '发现新版本 v' + latestCandidate.latest : '已是最新版本';
-      // 缓存发布信息（含成功的更新源），不缓存依赖当前运行版本的判断结果。
-      try { fs.writeFileSync(UPDATE_CHECK_CACHE, JSON.stringify({ latest: latestCandidate.latest, source: updateState.source, dmgUrl: updateState.dmgUrl, dmgSize: updateState.dmgSize, dmgSha256: updateState.dmgSha256, assetName: updateState.assetName, notes: updateState.notes, checkedAt: updateState.checkedAt })); } catch (_) {}
-      log(`[update] 检查完成: source=${updateState.source} latest=${latestCandidate.latest} hasUpdate=${updateState.hasUpdate} (current=${DAEMON_VERSION})`);
-      updateDebug('check-result', { source: updateState.source, current: DAEMON_VERSION, latest: latestCandidate.latest, hasUpdate: updateState.hasUpdate, assetName: updateState.assetName, assetSize: updateState.dmgSize, assetSha256: updateState.dmgSha256 });
-      return updateState;
-    })
-    .catch((e) => {
-      updateState.status = 'idle';
-      updateState.error = e.message;
-      updateState.message = '检查更新失败';
-      log(`[update] 检查失败: ${e.message}`);
-      updateDebug('check-error', { error: e.message });
-      // 尝试读缓存兜底（上次成功的结果）
-      try {
-        const c = JSON.parse(fs.readFileSync(UPDATE_CHECK_CACHE, 'utf8'));
-        const cachedLatest = String(c.latest || '').replace(/^v/, '');
-        updateState.latest = cachedLatest;
-        updateState.hasUpdate = semverCompare(cachedLatest, DAEMON_VERSION) > 0;
-        updateState.dmgUrl = c.dmgUrl;
-        updateState.dmgSize = Number(c.dmgSize) || 0;
-        updateState.assetName = c.assetName || null;
-        updateState.dmgSha256 = normalizeAssetSha256(c.dmgSha256) || parseSha256Map(c.notes)[c.assetName] || parseSha256(c.notes);
-        updateState.notes = c.notes;
-        updateState.checkedAt = c.checkedAt || Date.now();
-        if (UPDATE_SOURCES.some((s) => s.id === c.source)) updateState.source = c.source;
-        updateState.message = updateState.hasUpdate ? '发现新版本 v' + cachedLatest : '已是最新版本';
-      } catch (_) {}
-      return updateState;
-    });
+  const source = UPDATE_SOURCES[0];
+  const query = new URLSearchParams({
+    product: 'WorkDaddy',
+    profile: PROFILE.id,
+    platform: IS_WIN ? 'win32' : IS_MAC ? 'darwin' : 'linux',
+    arch: process.arch === 'arm64' ? 'arm64' : 'x64',
+    currentVersion: DAEMON_VERSION,
+    channel: 'stable',
+  });
+  updateDebug('check-start', { force: !!force, current: DAEMON_VERSION, source: source.id });
+  return httpsGet(`${UPDATE_API}?${query}`).then(({ status, body }) => {
+    if (status !== 200) throw new Error('项目方更新中心 HTTP ' + status);
+    const latestCandidate = makeUpdateCandidate(source, JSON.parse(body));
+    if (!latestCandidate) throw new Error('项目方更新中心返回了无效版本清单');
+    updateState.latest = latestCandidate.latest;
+    updateState.hasUpdate = latestCandidate.manifest.hasUpdate === true && semverCompare(latestCandidate.latest, DAEMON_VERSION) > 0;
+    if (updateState.hasUpdate && !latestCandidate.asset) throw new Error('新版本缺少匹配的项目方安装包或 SHA-256');
+    updateState.source = source.id;
+    updateState.releaseUrl = null;
+    updateState.notes = latestCandidate.notes;
+    updateState.dmgUrl = updateState.hasUpdate ? latestCandidate.dmgUrl : null;
+    updateState.dmgSize = updateState.hasUpdate ? latestCandidate.dmgSize : 0;
+    updateState.dmgSha256 = updateState.hasUpdate ? latestCandidate.dmgSha256 : null;
+    updateState.assetName = updateState.hasUpdate ? latestCandidate.asset.fileName : null;
+    updateState.baseOfficialVersion = latestCandidate.baseOfficialVersion;
+    updateState.checkedAt = Date.now();
+    updateState.status = 'idle';
+    updateState.error = null;
+    updateState.message = updateState.hasUpdate ? '发现项目方新版本 v' + latestCandidate.latest : '已是最新版本';
+    try {
+      fs.writeFileSync(UPDATE_CHECK_CACHE, JSON.stringify({
+        latest: updateState.latest,
+        source: updateState.source,
+        baseOfficialVersion: updateState.baseOfficialVersion,
+        dmgUrl: updateState.dmgUrl,
+        dmgSize: updateState.dmgSize,
+        dmgSha256: updateState.dmgSha256,
+        assetName: updateState.assetName,
+        notes: updateState.notes,
+        checkedAt: updateState.checkedAt,
+      }));
+    } catch (_) {}
+    log(`[update] 检查完成: source=${updateState.source} latest=${updateState.latest} hasUpdate=${updateState.hasUpdate} (current=${DAEMON_VERSION}, officialBase=${updateState.baseOfficialVersion || 'n/a'})`);
+    updateDebug('check-result', { source: updateState.source, current: DAEMON_VERSION, latest: updateState.latest, hasUpdate: updateState.hasUpdate, baseOfficialVersion: updateState.baseOfficialVersion, assetName: updateState.assetName, assetSize: updateState.dmgSize, assetSha256: updateState.dmgSha256 });
+    return updateState;
+  }).catch((error) => {
+    updateState.status = 'idle';
+    updateState.latest = DAEMON_VERSION;
+    updateState.hasUpdate = false;
+    updateState.dmgUrl = null;
+    updateState.dmgSize = 0;
+    updateState.dmgSha256 = null;
+    updateState.assetName = null;
+    updateState.baseOfficialVersion = null;
+    updateState.releaseUrl = null;
+    updateState.source = source.id;
+    updateState.checkedAt = Date.now();
+    updateState.error = error.message;
+    updateState.message = '项目方更新服务暂不可用';
+    log(`[update] 项目方更新中心检查失败: ${error.message}`);
+    updateDebug('check-error', { source: source.id, api: UPDATE_API, error: error.message });
+    return updateState;
+  });
 }
 
-// 下载安装包（macOS .dmg / Windows Setup.exe 或旧 ZIP），流式写文件更新 progress，带 SHA-256 校验
+// 下载安装包（macOS .dmg / Windows Setup.exe 或 ZIP），流式写文件更新 progress，带 SHA-256 校验
 // 同一 daemon 内只允许一个下载流程，避免并发请求互相删除/覆盖固定目标文件。
 function downloadUpdate() {
   if (IS_PORTABLE_WIN) return Promise.reject(new Error('便携版请从发布页手动下载新版 ZIP'));
@@ -1145,7 +1142,7 @@ function downloadUpdateInternal() {
   updateState.progress = 0;
   updateState.message = '正在下载安装包…';
   return new Promise((resolve, reject) => {
-    const mod = require('https');
+    const mod = updateState.dmgUrl.startsWith('https:') ? require('https') : require('http');
     const cleanupTemp = () => { try { fs.unlinkSync(tempTarget); } catch (_) {} };
     let settled = false;
     const failDownload = (error) => {
@@ -1164,7 +1161,7 @@ function downloadUpdateInternal() {
       updateDebug('download-response', { statusCode: res.statusCode, contentType: res.headers['content-type'] || null, contentLength: res.headers['content-length'] || null, target: path.basename(target) });
       if (res.statusCode >= 400) return failDownload(new Error('下载失败 HTTP ' + res.statusCode));
       if ((res.statusCode >= 300) && res.headers.location) {
-        // 跟随重定向（GitHub 资产会 302 到 objects.githubusercontent.com）
+        // 跟随更新服务可能返回的重定向。
         updateState.dmgUrl = res.headers.location;
         resolve(downloadUpdateInternal());
         res.resume();
@@ -14866,6 +14863,7 @@ function handleApi(req, res) {
         dmgUrl: st.dmgUrl,
         dmgSize: st.dmgSize,
         assetName: st.assetName,
+        baseOfficialVersion: st.baseOfficialVersion,
         notes: st.notes,
         message: st.message,
         error: st.error || null,
