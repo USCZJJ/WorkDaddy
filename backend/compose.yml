@@ -2,6 +2,8 @@ services:
   distribution:
     build: .
     restart: unless-stopped
+    networks:
+      - distribution
     ports:
       - "${HOST_BIND_ADDRESS:-0.0.0.0}:${HOST_PORT:-18090}:8080"
     environment:
@@ -18,3 +20,10 @@ services:
 volumes:
   distribution-data:
   distribution-assets:
+
+networks:
+  distribution:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.10.0.0/24
