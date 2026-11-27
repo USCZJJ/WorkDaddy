@@ -1,6 +1,8 @@
 services:
   distribution:
-    build: .
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
     restart: unless-stopped
     networks:
       - distribution

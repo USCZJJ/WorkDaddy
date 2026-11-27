@@ -1,0 +1,15 @@
+.git
+**/.git
+**/node_modules
+**/.env
+**/.env.*
+**/.cache
+.tmp
+tmp-old-release
+release
+WorkDaddy-Portable-*
+workdaddy-official-plugin
+scripts/.backup-20261117
+**/*.exe
+**/*.zip
+**/*.asar
