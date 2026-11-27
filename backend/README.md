@@ -6,7 +6,7 @@
 2. 给首发客户端提供更新清单和安装包下载。
 3. 保存并分发 `workdaddy.automation-package` 自动化任务包。
 
-服务不会连接或同步 GitHub/Gitee 的官方版本，也不会把上游版本作为备用源。服务不可用时，客户端应保持当前版本。项目方版本和官方基线是两个字段：首发项目方版本为 `1.0.0`，例如 `WorkDaddy 1.0.0（基于官方 1.x.xx）`；客户端更新比较只使用 `version`。
+服务不会连接或同步 GitHub/Gitee 的官方版本，也不会把上游版本作为备用源。服务不可用时，客户端应保持当前版本。项目方版本和官方基线是两个字段：首发项目方版本为 `1.0.0`，本次发布基于官方 WorkDaddy `1.2.23`，例如 `WorkDaddy v1.0.0（基于官方 WorkDaddy v1.2.23）`；客户端更新比较只使用 `version`。
 
 ## 本地运行
 
@@ -51,7 +51,7 @@ $body = @{
   product = 'WorkDaddy'
   profile = 'workbuddy-cn'
   version = '1.0.0'
-  baseOfficialVersion = '1.x.xx'
+  baseOfficialVersion = '1.2.23'
   channel = 'stable'
   notes = '首发版本'
   assets = @(

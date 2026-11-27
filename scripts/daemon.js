@@ -556,8 +556,10 @@ const primaryAccountStore = createPrimaryAccountStore(DATA_DIR, (uid) => fs.exis
 // #507: explicit cleanup of old Windows client temp files, only before a verified cold launch.
 // 1.2.81：在共享目标分支加入视频壁纸及失败重试、主题路径边界修复。
 // 1.2.85：成长计划连续登录奖励支持在面板内直接领取到对应账号。
-const DAEMON_VERSION = '1.2.89';
-const DAEMON_BUILD_ID = 'release-1.2.89-growth-one-click';
+// 1.2.91：顶部只显示 WorkDaddy 项目版本；关于页显示项目版本与官方基线。
+const DAEMON_VERSION = '1.2.91';
+const DAEMON_BUILD_ID = 'release-1.2.91-growth-one-click';
+const DAEMON_BASE_WORKDADDY_VERSION = '1.2.23';
 const usageReporter = createUsageReporter({ profile: PROFILE.id, version: DAEMON_VERSION });
 configureAutomationRuntime({version: DAEMON_VERSION, profileId: PROFILE.id, platform: process.platform});
 const automationDiscovery = createAutomationDiscovery({
@@ -6437,6 +6439,7 @@ function buildInjectScript() {
   return (trustedTypesBootstrap + markdownScript + '\n' + source)
     .replace(/__WBS_API__/g, `http://${HOST}:${ACTUAL_PORT}`)
     .replace(/__WBS_VERSION__/g, DAEMON_VERSION)
+    .replace(/__WBS_BASE_WORKDADDY_VERSION__/g, PROFILE.kind === 'workbuddy' ? DAEMON_BASE_WORKDADDY_VERSION : '')
     // 注入本地 API 能力凭证；旧版面板不会携带该 header，但新版 daemon 会在启动时重新注入新版面板。
     .replace(/__WBS_API_TOKEN__/g, API_TOKEN)
     .replace(/__WBS_DIAGNOSTICS_ENABLED__/g, diagnosticsEnabled() ? 'true' : 'false')
@@ -14836,6 +14839,7 @@ function handleApi(req, res) {
       name: WORKDADDY_INSTALL_NAME,
       tagline: PROFILE.name + ' 的多账号 · 主题 · 增强工具集',
       version: DAEMON_VERSION,
+      baseWorkDaddyVersion: PROFILE.kind === 'workbuddy' ? DAEMON_BASE_WORKDADDY_VERSION : null,
       appVersion: appVersion,
       license: 'AGPL-3.0',
       repository: 'https://github.com/babygoton/WorkDaddy',

@@ -23,7 +23,7 @@ function compareVersions(left, right) {
 
 function validateOfficialVersion(value) {
   if (typeof value !== 'string' || !OFFICIAL_VERSION_RE.test(value.trim())) {
-    throw new Error('baseOfficialVersion must look like 1.2.88 or 1.x.xx');
+    throw new Error('baseOfficialVersion must look like 1.2.23 or 1.x.xx');
   }
   return value.trim();
 }

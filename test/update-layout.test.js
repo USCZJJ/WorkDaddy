@@ -1215,6 +1215,9 @@ test('about page reports the running daemon version instead of stale package met
   assert.ok(aboutStart >= 0 && updateStart > aboutStart);
   const about = daemon.slice(aboutStart, updateStart);
   assert.match(about, /version:\s*DAEMON_VERSION/);
+  assert.match(daemon, /const DAEMON_BASE_WORKDADDY_VERSION = '1\.2\.23'/);
+  assert.match(about, /baseWorkDaddyVersion:\s*PROFILE\.kind === 'workbuddy' \? DAEMON_BASE_WORKDADDY_VERSION : null/);
+  assert.match(daemon, /replace\(\/__WBS_BASE_WORKDADDY_VERSION__\/g, PROFILE\.kind === 'workbuddy' \? DAEMON_BASE_WORKDADDY_VERSION : ''\)/);
   assert.match(about, /packageVersion/);
   assert.doesNotMatch(about, /build\.version = pjson\.version/);
 });

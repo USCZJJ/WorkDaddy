@@ -45,7 +45,7 @@ test('第一版只发布项目方 1.0.0，并隔离官方基线版本', async (t
       product: 'WorkDaddy',
       profile: 'workbuddy-cn',
       version: '1.0.1',
-      baseOfficialVersion: '1.x.xx',
+      baseOfficialVersion: '1.2.23',
       channel: 'stable',
       assets: [],
     }),
@@ -60,7 +60,7 @@ test('第一版只发布项目方 1.0.0，并隔离官方基线版本', async (t
       product: 'WorkDaddy',
       profile: 'workbuddy-cn',
       version: '1.0.0',
-      baseOfficialVersion: '1.x.xx',
+      baseOfficialVersion: '1.2.23',
       channel: 'stable',
       notes: '首发版本',
       assets: [{
@@ -75,7 +75,7 @@ test('第一版只发布项目方 1.0.0，并隔离官方基线版本', async (t
   assert.equal(result.response.status, 201);
   const release = result.body.release;
   assert.equal(release.version, '1.0.0');
-  assert.equal(release.baseOfficialVersion, '1.x.xx');
+  assert.equal(release.baseOfficialVersion, '1.2.23');
   assert.equal(release.status, 'draft');
   assert.match(release.assets[0].id, new RegExp(`^${release.id}_`));
 
@@ -103,14 +103,14 @@ test('第一版只发布项目方 1.0.0，并隔离官方基线版本', async (t
   assert.equal(result.response.status, 200);
   assert.equal(result.body.version, undefined);
   assert.equal(result.body.latestVersion, '1.0.0');
-  assert.equal(result.body.baseOfficialVersion, '1.x.xx');
+  assert.equal(result.body.baseOfficialVersion, '1.2.23');
   assert.equal(result.body.hasUpdate, true);
   assert.equal(result.body.assets[0].fileName, 'WorkDaddy-Setup-1.0.0.exe');
 
   result = await call(baseUrl, '/api/v1/updates/latest?profile=workbuddy-cn&platform=win32&arch=x64&currentVersion=1.0.0');
   assert.equal(result.response.status, 200);
   assert.equal(result.body.latestVersion, '1.0.0');
-  assert.equal(result.body.baseOfficialVersion, '1.x.xx');
+  assert.equal(result.body.baseOfficialVersion, '1.2.23');
   assert.equal(result.body.hasUpdate, false);
 
   const assetId = release.assets[0].id;
@@ -147,7 +147,7 @@ test('第一版只发布项目方 1.0.0，并隔离官方基线版本', async (t
   result = await call(baseUrl, '/api/v1/admin/releases', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ profile: 'workbuddy-ai', version: '1.1.0', baseOfficialVersion: '1.2.88', assets: [] }),
+    body: JSON.stringify({ profile: 'workbuddy-ai', version: '1.1.0', baseOfficialVersion: '1.2.23', assets: [] }),
   });
   assert.equal(result.response.status, 401);
 });

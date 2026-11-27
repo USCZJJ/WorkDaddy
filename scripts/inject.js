@@ -3285,6 +3285,24 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   // 当前注入的 daemon 版本号（由 daemon.js 注入时把 __WBS_VERSION__ 替换为 DAEMON_VERSION）
   // 「关于」tab 直接展示，升级 daemon 后这里自动同步
   var WBS_VERSION = '__WBS_VERSION__';
+  var WBS_BASE_WORKDADDY_VERSION = '__WBS_BASE_WORKDADDY_VERSION__';
+  var WBS_OFFICIAL_WORKDADDY_VERSION = WBS_BASE_WORKDADDY_VERSION;
+  var WBS_ABOUT_VERSION = WBS_VERSION;
+  function wbsProjectVersionLabel(projectVersion) {
+    var version = String(projectVersion || '');
+    if (!version || version.indexOf('__WBS_') === 0) return '';
+    return 'v' + version;
+  }
+  function wbsReleaseVersionLabel(projectVersion, officialWorkDaddyVersion, language) {
+    var version = String(projectVersion || '');
+    var baseVersion = String(officialWorkDaddyVersion || '');
+    if (!version || version.indexOf('__WBS_') === 0) return '';
+    var label = 'v' + version;
+    if (!baseVersion || baseVersion.indexOf('__WBS_') === 0) return label;
+    return language === 'en'
+      ? label + ' (based on official WorkDaddy v' + baseVersion + ')'
+      : label + '（基于官方 WorkDaddy v' + baseVersion + '）';
+  }
   function wbsClientVersion(userAgent) {
     // Electron UA 带宿主版本；不能把 Chrome/Electron 版本当作 WorkBuddy 版本。
     var product = WBS_PROFILE_IS_AI ? /(?:^|\s)WorkBuddy(?:AI|[- ]AI)\/(\d+(?:\.\d+){1,3})(?=\s|$)/i : /(?:^|\s)WorkBuddy\/(\d+(?:\.\d+){1,3})(?=\s|$)/i;
@@ -4688,6 +4706,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         document.documentElement.setAttribute('lang', WBS_LANGUAGE === 'zh' ? 'zh-CN' : 'en');
       } catch (_) {}
       applyInjectedI18n();
+      if (WBS_BRAND.indexOf('WorkDaddy') === 0) {
+        var headerVersion = root && root.querySelector('#wbs-version-line');
+        var aboutVersion = root && root.querySelector('#wbs-about-ver');
+        if (headerVersion) headerVersion.textContent = wbsProjectVersionLabel(WBS_VERSION);
+        if (aboutVersion) aboutVersion.textContent = wbsReleaseVersionLabel(WBS_ABOUT_VERSION, WBS_OFFICIAL_WORKDADDY_VERSION, WBS_LANGUAGE);
+      }
       // 关于页 Segmented 控件状态同步（存在时）
       var langSeg = root && root.querySelector('.wbs-lang-seg');
       if (langSeg) {
@@ -4773,9 +4797,15 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     }
     var versionLine = root.querySelector('#wbs-version-line');
     if (versionLine) {
-      var wbVersion = wbsClientVersion(navigator.userAgent);
       var pluginVersion = WBS_VERSION && WBS_VERSION.indexOf('__WBS_') !== 0 ? WBS_VERSION : '';
-      versionLine.textContent = CAPS.apiTransport === 'cdp' ? '(v' + pluginVersion + ' for ' + WBS_BRAND + ')' : wbVersion ? wbVersion + (pluginVersion ? ' (' + pluginVersion + ')' : '') : (pluginVersion ? '(' + pluginVersion + ')' : '');
+      if (WBS_BRAND.indexOf('WorkDaddy') === 0) {
+        versionLine.textContent = wbsProjectVersionLabel(pluginVersion);
+      } else if (CAPS.apiTransport === 'cdp') {
+        versionLine.textContent = '(v' + pluginVersion + ' for ' + WBS_BRAND + ')';
+      } else {
+        var wbVersion = wbsClientVersion(navigator.userAgent);
+        versionLine.textContent = wbVersion ? wbVersion + (pluginVersion ? ' (' + pluginVersion + ')' : '') : (pluginVersion ? '(' + pluginVersion + ')' : '');
+      }
     }
     listen(window, 'workdaddy:automation-toast', function (event) {
       var detail = event && event.detail && typeof event.detail === 'object' ? event.detail : {};
@@ -12448,7 +12478,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
       // 回拉 /api/about 填充信息（失败时保留硬编码占位）
       var ver = aboutPane.querySelector('#wbs-about-ver');
-      if (ver) ver.textContent = 'v' + (WBS_VERSION && WBS_VERSION.indexOf('__WBS_') !== 0 ? WBS_VERSION : '');
+      if (ver) ver.textContent = WBS_BRAND.indexOf('WorkDaddy') === 0
+        ? wbsReleaseVersionLabel(WBS_ABOUT_VERSION, WBS_OFFICIAL_WORKDADDY_VERSION, WBS_LANGUAGE)
+        : 'v' + (WBS_VERSION && WBS_VERSION.indexOf('__WBS_') !== 0 ? WBS_VERSION : '');
       api('/api/about').then(function (d) {
         if (!d || !d.ok) return;
         var el;
@@ -12459,7 +12491,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         el = aboutPane.querySelector('#wbs-about-ver');
         // 运行中的 daemon 注入版本是第一事实来源；旧 app 壳里的 package.json 可能滞后。
         var runtimeVersion = WBS_VERSION && WBS_VERSION.indexOf('__WBS_') !== 0 ? WBS_VERSION : d.version;
-        if (el && runtimeVersion) el.textContent = 'v' + runtimeVersion;
+        if (WBS_BRAND.indexOf('WorkDaddy') === 0) {
+          if (d.baseWorkDaddyVersion) WBS_OFFICIAL_WORKDADDY_VERSION = d.baseWorkDaddyVersion;
+          if (runtimeVersion) WBS_ABOUT_VERSION = runtimeVersion;
+          if (el && runtimeVersion) el.textContent = wbsReleaseVersionLabel(WBS_ABOUT_VERSION, WBS_OFFICIAL_WORKDADDY_VERSION, WBS_LANGUAGE);
+        } else if (el && runtimeVersion) {
+          el.textContent = 'v' + runtimeVersion;
+        }
         var repo = aboutPane.querySelector('#wbs-about-repo');
         if (repo && d.repository) repo.href = d.repository;
         var issues = aboutPane.querySelector('#wbs-about-issues');
