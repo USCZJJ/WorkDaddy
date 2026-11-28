@@ -296,8 +296,9 @@ const primaryAccountStore = createPrimaryAccountStore(DATA_DIR, (uid) => fs.exis
 // 1.0.4：修复「检测更新」按钮点击无反应（误用 IDE 局部作用域的 t() 导致 ReferenceError），改用主面板 wbsTranslateString。
 // 1.0.5：关于页新增「下载地址」按钮，一键复制指向最新版的稳定下载链接；/api/about 返回 latestDownloadUrl。
 // 1.0.6：一键静默更新——下载校验后自动调用 apply-update.ps1（/VERYSILENT）替换并重启，无需手动点安装向导；失败自动回滚。
-const DAEMON_VERSION = '1.0.6';
-const DAEMON_BUILD_ID = 'release-1.0.6-silent-update';
+// 1.0.7：修复「下载地址」等复制操作只提示成功却没写入系统剪贴板；新增 /api/clipboard，由 daemon 写系统剪贴板。
+const DAEMON_VERSION = '1.0.7';
+const DAEMON_BUILD_ID = 'release-1.0.7';
 const DAEMON_BASE_WORKDADDY_VERSION = '1.2.23';
 const usageReporter = createUsageReporter({ profile: PROFILE.id, version: DAEMON_VERSION });
 configureAutomationRuntime({version: DAEMON_VERSION, profileId: PROFILE.id, platform: process.platform});
@@ -8520,6 +8521,53 @@ function readBody(req) {
   });
 }
 
+// 写系统剪贴板。WorkBuddy 的 file:// renderer 里 navigator.clipboard.writeText
+// 会因 clipboard-write 权限被拒而「假成功」（Promise resolve 但系统剪贴板不变），
+// document.execCommand('copy') 同样返回 true 却写不进去。统一由 daemon 后台进程写入，
+// 保证面板里所有「复制」操作真的落到系统剪贴板。
+function writeSystemClipboard(text) {
+  return new Promise((resolve, reject) => {
+    if (IS_WIN) {
+      // 用 base64 传参，避免中文、引号和换行破坏 PowerShell 命令行。
+      const b64 = Buffer.from(text, 'utf8').toString('base64');
+      const cmd = `$t=[System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${b64}')); Set-Clipboard -Value $t`;
+      let child;
+      try {
+        child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], {
+          windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
+        });
+      } catch (e) { return reject(e); }
+      let stderr = '';
+      let settled = false;
+      if (child.stderr) child.stderr.on('data', (d) => { stderr += String(d); });
+      child.once('error', (e) => { if (!settled) { settled = true; reject(e); } });
+      child.once('close', (code) => {
+        if (settled) return;
+        settled = true;
+        if (code === 0) resolve();
+        else reject(new Error(stderr.trim() || ('PowerShell 退出码 ' + code)));
+      });
+      return;
+    }
+    const command = IS_MAC ? 'pbcopy' : 'xclip';
+    const args = IS_MAC ? [] : ['-selection', 'clipboard'];
+    let child;
+    try { child = spawn(command, args, { stdio: ['pipe', 'ignore', 'pipe'] }); }
+    catch (e) { return reject(e); }
+    let stderr = '';
+    let settled = false;
+    if (child.stderr) child.stderr.on('data', (d) => { stderr += String(d); });
+    child.once('error', (e) => { if (!settled) { settled = true; reject(e); } });
+    child.once('close', (code) => {
+      if (settled) return;
+      settled = true;
+      if (code === 0) resolve();
+      else reject(new Error(stderr.trim() || (command + ' 退出码 ' + code)));
+    });
+    child.stdin.end(Buffer.from(text, 'utf8'));
+  });
+}
+
 /* ================= 决策弹窗开关（全局自定义指令注入） =================
  * WorkBuddy 官方「自定义指令」(settings.personalization.customPrompt) 会渲染进
  * user-context-identity.tpl 的 <user_custom_instructions> 区块（模板原文：
@@ -14553,6 +14601,19 @@ function handleApi(req, res) {
     } catch (e) {
       return json(res, 200, { ok: true, uid: null });
     }
+  }
+
+  // 复制文本到系统剪贴板：面板「下载地址」、提示词、会话等所有复制操作共用。
+  // 仅 loopback 可达且需要面板 token，避免任意网页读取/覆盖本机剪贴板。
+  if (req.method === 'POST' && p === '/api/clipboard') {
+    return readBody(req).then((body) => {
+      const text = body && body.text != null ? String(body.text) : '';
+      if (!text || text.length > 1024 * 1024) return json(res, 400, { ok: false, error: '复制内容为空或过大' });
+      return writeSystemClipboard(text).then(
+        () => json(res, 200, { ok: true }),
+        (e) => json(res, 500, { ok: false, error: '无法写入系统剪贴板：' + e.message })
+      );
+    });
   }
 
   // 关于页：版本/许可/平台/原理/构建信息，面板「关于」tab 直接渲染

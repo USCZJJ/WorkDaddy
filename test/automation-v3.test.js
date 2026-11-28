@@ -8,7 +8,7 @@ test('V3 advertises current schema and imports V1/V2/V3 including requirements',
   assert.equal(SCHEMA_VERSION, 3);
   for (const schemaVersion of [1, 2, 3]) {
     assert.equal(isSupportedTaskSchema({ schemaVersion }), true);
-    const result = previewPackage({ schemaVersion, id: 'compat', steps: [], requires: { minWorkDaddyVersion: '1.0.0', taskSchemaVersion: schemaVersion, capabilities: [] } }, { runtime: { version: '1.0.5' } });
+    const result = previewPackage({ schemaVersion, id: 'compat', steps: [], requires: { minWorkDaddyVersion: '1.0.0', taskSchemaVersion: schemaVersion, capabilities: [] } }, { runtime: { version: '1.0.7' } });
     assert.equal(result.compatible, true);
   }
   assert.equal(isSupportedTaskSchema({ schemaVersion: 4 }), false);

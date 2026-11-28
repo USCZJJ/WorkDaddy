@@ -2524,7 +2524,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     '收起': 'Collapse',
     '输入框仍有内容，未确认发送；不会自动重发': 'The composer still contains text, so sending was not confirmed. It will not be retried automatically',
     '派猫猫旅行': 'Send Buddy traveling',
-    '自动选择已拥有的 Buddy，派出旅行并领取旅行礼物。未领养 Buddy 的账号需先在官网同意协议并解锁，此任务会跳过。需要 WorkDaddy 1.0.5 或更新版本。': 'Select an owned Buddy, send it traveling, and claim travel gifts. Accounts without an adopted Buddy are skipped until the agreement is accepted and Buddy is unlocked on the official site. Requires WorkDaddy 1.0.4 or later.',
+    '自动选择已拥有的 Buddy，派出旅行并领取旅行礼物。未领养 Buddy 的账号需先在官网同意协议并解锁，此任务会跳过。需要 WorkDaddy 1.0.7 或更新版本。': 'Select an owned Buddy, send it traveling, and claim travel gifts. Accounts without an adopted Buddy are skipped until the agreement is accepted and Buddy is unlocked on the official site. Requires WorkDaddy 1.0.7 or later.',
     '账号 {account}：开始检查猫猫旅行': 'Account {account}: Checking Buddy travel', '当前 Buddy 查询失败': 'Could not load current Buddy', 'Buddy 列表查询失败': 'Could not load Buddy list',
     '账号 {account}：尚未领养 Buddy，跳过旅行；请先在官网同意领养协议并解锁': 'Account {account}: No adopted Buddy. Accept the agreement and unlock Buddy on the official site first.',
     '选择当前 Buddy 失败': 'Could not select current Buddy', '账号 {account}：已选择拥有的 Buddy': 'Account {account}: Selected an owned Buddy', '账号 {account}：Buddy 查询或选择失败：{reason}': 'Account {account}: Buddy lookup or selection failed: {reason}',
@@ -3215,7 +3215,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       },
       "daily-growth-and-buddy": {
         "name": ["派猫猫旅行"],
-        "description": ["自动选择已拥有的 Buddy，派出旅行并领取旅行礼物。未领养 Buddy 的账号需先在官网同意协议并解锁，此任务会跳过。需要 WorkDaddy 1.0.5 或更新版本。"]
+        "description": ["自动选择已拥有的 Buddy，派出旅行并领取旅行礼物。未领养 Buddy 的账号需先在官网同意协议并解锁，此任务会跳过。需要 WorkDaddy 1.0.7 或更新版本。"]
       },
       "daily-account-checkin": {
         "name": ["循环账号静默签到"],
@@ -9105,7 +9105,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       });
     }
 
-    function copyPlainText(text) {
+    // 浏览器侧复制（降级用）。Electron 的 file:// renderer 里
+    // navigator.clipboard.writeText 会在 clipboard-write 权限被拒时「假成功」：
+    // Promise 正常 resolve，但系统剪贴板没有任何内容；execCommand('copy') 也会返回
+    // true 却不写入。因此不能把它当作主路径，只在 daemon 不可用时兜底。
+    function copyPlainTextViaBrowser(text) {
       text = String(text);
       function copyWithSelection() {
         return new Promise(function (resolve, reject) {
@@ -9132,13 +9136,25 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           if (copied) resolve(); else reject(new Error('复制失败'));
         });
       }
-      // Electron may expose the Clipboard API while denying write permission.
       try {
         if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
           return Promise.resolve(navigator.clipboard.writeText(text)).catch(copyWithSelection);
         }
       } catch (_) {}
       return copyWithSelection();
+    }
+
+    function copyPlainText(text) {
+      text = String(text);
+      // 主路径：交给本地 daemon 写系统剪贴板（后台进程有完整权限）。
+      // 旧版 daemon 没有这个端点时会 404，自动降级到浏览器侧实现。
+      return api('/api/clipboard', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: text }),
+      }).then(function () { return; }).catch(function () {
+        return copyPlainTextViaBrowser(text);
+      });
     }
 
     // 导出账号：密码必填，daemon 使用随机 salt 加密后触发浏览器下载。
