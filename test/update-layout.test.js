@@ -102,8 +102,9 @@ test('about pane exposes a manual check-for-update button with feedback', () => 
   assert.match(fn, /function checkForUpdate\(manual\)/);
   assert.match(fn, /checkBtn\.disabled = true/);
   assert.match(fn, /api\('\/api\/update-check\?force=1'\)/);
-  assert.match(fn, /toast\(t\('已是最新版本'\)/);
-  assert.match(fn, /toast\(t\('检查更新失败'\)/);
+  assert.match(fn, /toast\(wbsTranslateString\('已是最新版本', WBS_LANGUAGE\)/);
+  assert.match(fn, /toast\(wbsTranslateString\('检查更新失败', WBS_LANGUAGE\)/);
+  assert.doesNotMatch(fn, /\bt\('(?:检测中|检测更新|已是最新版本|发现新版本|检查更新失败|未知错误)/, 'manual-update feedback must use the main-scope translator, not the IDE-scope local t()');
   assert.match(fn, /restore\(\)/);
   assert.match(inject, /'检测更新': 'Check for updates'/);
   assert.match(inject, /'检测中…': 'Checking…'/);

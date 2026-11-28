@@ -12697,12 +12697,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       if (manual && checkBtn) {
         if (checkBtn.disabled) return;
         checkBtn.disabled = true;
-        if (checkLabel) checkLabel.textContent = t('检测中…');
+        if (checkLabel) checkLabel.textContent = wbsTranslateString('检测中…', WBS_LANGUAGE);
       }
       function restore() {
         if (manual && checkBtn) {
           checkBtn.disabled = false;
-          if (checkLabel) checkLabel.textContent = t('检测更新');
+          if (checkLabel) checkLabel.textContent = wbsTranslateString('检测更新', WBS_LANGUAGE);
         }
       }
       return api('/api/update-check?force=1').then(function (d) {
@@ -12711,14 +12711,14 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         if (tab) tab.classList.remove('wbs-tab-dot');
         if (card) card.style.display = 'none';
         if (!d || !d.hasUpdate) {
-          if (manual) toast(t('已是最新版本'), false, root, 'success');
+          if (manual) toast(wbsTranslateString('已是最新版本', WBS_LANGUAGE), false, root, 'success');
           return d;
         }
         if (tab) tab.classList.add('wbs-tab-dot');
         if (!card) return d;
         card.style.display = '';
         var title = aboutPane.querySelector('#wbs-update-title');
-        if (title) title.textContent = t('发现新版本') + ' v' + d.latest;
+        if (title) title.textContent = wbsTranslateString('发现新版本', WBS_LANGUAGE) + ' v' + d.latest;
         var notes = aboutPane.querySelector('#wbs-update-notes');
         if (notes) {
           var noteLines = (d.notes || '').split('\n').map(function (l) {
@@ -12726,16 +12726,16 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           }).filter(function (l) {
             return l && !/^SHA-?256[:：]/i.test(l) && !/^[a-f0-9]{64}\s/i.test(l) && !/^https?:\/\//i.test(l) && !/full changelog/i.test(l);
           });
-          notes.textContent = noteLines.join('\n') || t('有新版本可用，点击更新。');
+          notes.textContent = noteLines.join('\n') || wbsTranslateString('有新版本可用，点击更新。', WBS_LANGUAGE);
         }
         var btn = aboutPane.querySelector('#wbs-update-btn');
         if (btn) {
           btn.onclick = function () { startUpdate(); };
         }
-        if (manual) toast(t('发现新版本') + ' v' + d.latest, false, root, 'success');
+        if (manual) toast(wbsTranslateString('发现新版本', WBS_LANGUAGE) + ' v' + d.latest, false, root, 'success');
         return d;
       }).catch(function (e) {
-        if (manual) toast(t('检查更新失败') + '：' + ((e && e.message) || t('未知错误')), true, root);
+        if (manual) toast(wbsTranslateString('检查更新失败', WBS_LANGUAGE) + '：' + ((e && e.message) || wbsTranslateString('未知错误', WBS_LANGUAGE)), true, root);
       }).then(function (result) {
         restore();
         return result;
