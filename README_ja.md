@@ -137,7 +137,7 @@ Ubuntu / Debian 向けのパッケージが `amd64` と `arm64` で提供され�
 2. ダウンロードしたディレクトリからインストールします。例：
 
    ```bash
-   sudo apt install ./CodeDaddy-CN_1.0.4_amd64.deb
+   sudo apt install ./CodeDaddy-CN_1.0.5_amd64.deb
    ```
 
 3. アプリケーションのメニューから対応するブランドを起動し、指示に従って CDP を有効にします。CodeBuddy の場合は、その Electron のエージェントウィンドウを開きます。
@@ -182,9 +182,9 @@ WBSWITCH_PROFILE=codebuddy-intl bash scripts/relaunch-with-cdp.sh
 リリースのスクリプトは、macOS 向けに 4 つの DMG、Linux 向けにアーキテクチャごとに 4 つの DEB、Windows 向けにクライアントごとに Setup.exe とポータブル版の ZIP をビルドします。ダウンロードできるものは、各 [Release](../../releases) に添付されたアセットによって異なります。
 
 ```bash
-WORKDADDY_BUILD_VERSION=1.0.4 bash scripts/build-mac-dmg.sh
-WORKDADDY_BUILD_VERSION=1.0.4 WORKDADDY_BUILD_ARCH=amd64 bash scripts/build-linux-deb.sh
-WORKDADDY_BUILD_VERSION=1.0.4 WORKDADDY_BUILD_ARCH=arm64 bash scripts/build-linux-deb.sh
+WORKDADDY_BUILD_VERSION=1.0.5 bash scripts/build-mac-dmg.sh
+WORKDADDY_BUILD_VERSION=1.0.5 WORKDADDY_BUILD_ARCH=amd64 bash scripts/build-linux-deb.sh
+WORKDADDY_BUILD_VERSION=1.0.5 WORKDADDY_BUILD_ARCH=arm64 bash scripts/build-linux-deb.sh
 ```
 
 macOS では、上の表の任意のプロファイルを `WORKDADDY_BUILD_PROFILE` に指定すると、1 つのクライアントだけをビルドできます。Windows のポータブル版の ZIP はそのまま使えるリリースのダウンロードで、`*-win64.zip` のファイルはインストーラーのビルド用の一時的な入力です。

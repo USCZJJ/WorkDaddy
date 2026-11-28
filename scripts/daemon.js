@@ -294,8 +294,9 @@ const primaryAccountStore = createPrimaryAccountStore(DATA_DIR, (uid) => fs.exis
 // 1.0.2：客户端更新源改为公网域名 openai2api.com:18090，服务端 PUBLIC_BASE_URL 同步；新增固定 latest/download 下载别名。
 // 1.0.3：关于页新增「检测更新」按钮，手动强制检查并给出加载态与结果提示。
 // 1.0.4：修复「检测更新」按钮点击无反应（误用 IDE 局部作用域的 t() 导致 ReferenceError），改用主面板 wbsTranslateString。
-const DAEMON_VERSION = '1.0.4';
-const DAEMON_BUILD_ID = 'release-1.0.4';
+// 1.0.5：关于页新增「下载地址」按钮，一键复制指向最新版的稳定下载链接；/api/about 返回 latestDownloadUrl。
+const DAEMON_VERSION = '1.0.5';
+const DAEMON_BUILD_ID = 'release-1.0.5';
 const DAEMON_BASE_WORKDADDY_VERSION = '1.2.23';
 const usageReporter = createUsageReporter({ profile: PROFILE.id, version: DAEMON_VERSION });
 configureAutomationRuntime({version: DAEMON_VERSION, profileId: PROFILE.id, platform: process.platform});

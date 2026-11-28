@@ -154,7 +154,7 @@ Linux 发布包面向 Ubuntu / Debian `amd64` 和 `arm64`，内置对应架构�
 2. 在下载目录安装选中的包，例如：
 
    ```bash
-   sudo apt install ./CodeDaddy-CN_1.0.4_amd64.deb
+   sudo apt install ./CodeDaddy-CN_1.0.5_amd64.deb
    ```
 
 3. 从应用菜单启动对应品牌的应用。首次启动会准备数据目录并启动后台服务；随后按提示开启客户端 CDP。CodeBuddy 请进入 Electron 智能体窗口。
@@ -217,9 +217,9 @@ WBSWITCH_PROFILE=codebuddy-intl bash scripts/relaunch-with-cdp.sh
 macOS 发布四款 DMG；Linux 为四款客户端分别提供 `amd64`、`arm64` DEB；Windows 构建脚本为四款客户端生成 Setup.exe 和 Portable ZIP。具体可下载的平台与版本以 [Releases](../../releases) 中的资产为准。
 
 ```bash
-WORKDADDY_BUILD_VERSION=1.0.4 bash scripts/build-mac-dmg.sh
-WORKDADDY_BUILD_VERSION=1.0.4 WORKDADDY_BUILD_ARCH=amd64 bash scripts/build-linux-deb.sh
-WORKDADDY_BUILD_VERSION=1.0.4 WORKDADDY_BUILD_ARCH=arm64 bash scripts/build-linux-deb.sh
+WORKDADDY_BUILD_VERSION=1.0.5 bash scripts/build-mac-dmg.sh
+WORKDADDY_BUILD_VERSION=1.0.5 WORKDADDY_BUILD_ARCH=amd64 bash scripts/build-linux-deb.sh
+WORKDADDY_BUILD_VERSION=1.0.5 WORKDADDY_BUILD_ARCH=arm64 bash scripts/build-linux-deb.sh
 ```
 
 macOS 可用 `WORKDADDY_BUILD_PROFILE` 指定上表中的单个 profile。Windows Portable ZIP 可直接使用；`*-win64.zip` 仅为安装器构建的临时输入，不作为发布包。

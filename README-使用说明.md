@@ -1,8 +1,8 @@
-# WorkDaddy 1.0.4（基于官方 1.2.23）成长计划一键完成版
+# WorkDaddy 1.0.5（基于官方 1.2.23）成长计划一键完成版
 
 > 这是基于 WorkDaddy 上游代码制作的**社区修改版**，不是 WorkBuddy 官方产品，也不是 WorkDaddy 官方团队发布的版本。请先阅读下方的风险、授权和分发说明。
 >
-> **版本说明**：本版版本号为 `1.0.4`，与官方版本线独立编号；代码基线对应官方 `1.2.23`，该基线号仅供任务兼容性判断，不在界面显示。
+> **版本说明**：本版版本号为 `1.0.5`，与官方版本线独立编号；代码基线对应官方 `1.2.23`，该基线号仅供任务兼容性判断，不在界面显示。
 
 本版本解决的问题是：在 WorkBuddy 国内的「成长计划」里，把可自动完成的任务一次性刷新、接取、执行、确认服务端进度并领取奖励。默认支持当前账号和全部已保存账号。
 
@@ -25,7 +25,7 @@
 ### 2.1 Setup 安装版
 
 1. 先退出正在运行的 WorkDaddy 旧版本。
-2. 运行 `WorkDaddy-Setup-1.0.4.exe`。
+2. 运行 `WorkDaddy-Setup-1.0.5.exe`。
 3. 安装向导识别 WorkBuddy 主程序；如果是企业版或自定义安装路径，选择实际的 `WorkBuddy.exe`。
 4. 安装完成后启动 WorkDaddy。
 5. 打开 WorkBuddy 桌面端，确认 WorkBuddy 已经进入登录后的主界面。
@@ -34,7 +34,7 @@
 ### 2.2 Portable 便携版
 
 1. 先退出旧的 WorkDaddy/WorkDaddyLauncher 进程。
-2. 解压 `WorkDaddy-Portable-1.0.4.zip` 到一个固定目录。
+2. 解压 `WorkDaddy-Portable-1.0.5.zip` 到一个固定目录。
 3. 双击解压目录顶层的 `Start-WorkDaddy.cmd`。
 4. 打开 WorkBuddy 桌面端。
 5. 在 WorkBuddy 右下角打开 WorkDaddy 面板。
