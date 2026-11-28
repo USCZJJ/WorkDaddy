@@ -2719,7 +2719,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     // 视频壁纸（毛玻璃主题的背景层）
     '视频壁纸': 'Video wallpaper', 'MP4 / WebM · 自动静音循环': 'MP4 / WebM · muted loop', '点击或拖拽上传视频': 'Click or drag to upload a video', '点击选择视频，或拖拽到此处': 'Click to choose a video, or drag it here', '最大 128MB；选择图片壁纸会自动移除视频': 'Up to 128MB. Choosing an image wallpaper removes the video.', '移除视频壁纸': 'Remove video wallpaper', '当前视频 · ': 'Current video · ', '仅支持 MP4 / WebM 视频': 'MP4 / WebM videos only', '视频不能超过': 'Video must be under ', '正在上传视频壁纸…': 'Uploading video wallpaper…', '视频壁纸已应用': 'Video wallpaper applied', '视频已保存，但没能显示在界面上；请确认编码为 H.264 / VP9，或重新应用主题': 'Video saved but not displayed. Check that it is H.264 / VP9, or reapply the theme.', '上传视频壁纸失败': 'Video wallpaper upload failed', '已移除视频壁纸': 'Video wallpaper removed', '移除视频壁纸失败': 'Could not remove video wallpaper',
     '未命名账号': 'Unnamed account', '未命名模型': 'Unnamed model', '未命名': 'Unnamed', '未知错误': 'Unknown error', '未知': 'Unknown', '有效期未知': 'Expiry unknown', '未找到输入框': 'Composer not found', '输入框内容为空': 'Composer is empty', '当前输入框暂不支持引用插入': 'The current composer does not support quote insertion', '引用插入失败，请重试': 'Could not insert quote. Please try again', '短语不能为空': 'Quick phrase cannot be empty', '请输入快捷短语': 'Enter a quick phrase', '删除快捷短语': 'Delete quick phrase', '编辑快捷短语': 'Edit quick phrase', '新增快捷短语': 'Add quick phrase', '确定删除': 'Confirm deletion', '确认永久删除': 'Confirm permanent deletion',
-    '本机回环 CDP 注入 · 不改官方安装包': 'Local CDP injection · official app untouched', '一个基于 ': 'A ', ' 的 WorkBuddy 桌面端增强工具。零侵入、零重签名——只把界面组件注入到正在运行的 WorkBuddy 渲染进程里。': ' WorkBuddy desktop enhancement tool using Chrome DevTools Protocol (CDP). No intrusion or re-signing; UI components are injected into the running renderer.', '问题反馈': 'Report an issue',
+    '本机回环 CDP 注入 · 不改官方安装包': 'Local CDP injection · official app untouched', '一个基于 ': 'A ', ' 的 WorkBuddy 桌面端增强工具。零侵入、零重签名——只把界面组件注入到正在运行的 WorkBuddy 渲染进程里。': ' WorkBuddy desktop enhancement tool using Chrome DevTools Protocol (CDP). No intrusion or re-signing; UI components are injected into the running renderer.', '问题反馈': 'Report an issue', '检测更新': 'Check for updates', '检测中…': 'Checking…', '发现新版本': 'New version available', '有新版本可用，点击更新。': 'A new version is available. Click to update.',
     // —— 覆盖度补齐（分区域，模板条目支持 {name} 占位，匹配时最长优先）——
     '(无标题)': 'Untitled', 'GitHub 仓库': 'GitHub repository', '去 GitHub Issues 反馈问题': 'Report an issue on GitHub', '在 GitHub 上给 WorkDaddy 点 Star': 'Star WorkDaddy on GitHub', '，点击打开面板，可拖动': ' – click to open the panel, draggable', 'WorkDaddy，点击打开面板，可拖动': 'WorkDaddy – click to open the panel, draggable', '如果 WorkDaddy 对你有帮助，欢迎在 GitHub 点个 Star。你的支持会让这个小项目持续更新。': 'If WorkDaddy helps you, please star it on GitHub. Your support keeps this small project alive.',
     '元素检查': 'Inspect element', '元素检查不可用：内部模块未加载': 'Element inspector unavailable: internal module not loaded', '元素拾取器尚未加载': 'Element picker is not loaded',
@@ -12422,6 +12422,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           '<div class="wbs-about-desc">一个基于 <b>Chrome DevTools Protocol (CDP)</b> 的 WorkBuddy 桌面端增强工具。零侵入、零重签名——只把界面组件注入到正在运行的 WorkBuddy 渲染进程里。</div>' +
           '<div class="wbs-about-support">' +
             '<span class="wbs-about-support-text" title="如果 WorkDaddy 对你有帮助，欢迎在 GitHub 点个 Star。你的支持会让这个小项目持续更新。">如果 WorkDaddy 对你有帮助，欢迎在 GitHub 点个 Star。你的支持会让这个小项目持续更新。</span>' +
+            '<button class="wbs-about-feedback wbs-about-check-update" id="wbs-about-check-update" type="button" title="检测更新" aria-label="检测更新">' +
+              '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>' +
+              '<span>检测更新</span>' +
+            '</button>' +
             '<a class="wbs-about-feedback" id="wbs-about-issues" href="https://github.com/babygoton/WorkDaddy/issues" target="_blank" rel="noopener" title="去 GitHub Issues 反馈问题">' +
               '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>' +
               '<span>问题反馈</span>' +
@@ -12498,11 +12502,17 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         } else if (el && runtimeVersion) {
           el.textContent = 'v' + runtimeVersion;
         }
-        var repo = aboutPane.querySelector('#wbs-about-repo');
-        if (repo && d.repository) repo.href = d.repository;
-        var issues = aboutPane.querySelector('#wbs-about-issues');
-        if (issues && d.repository) issues.href = d.repository.replace(/\/$/, '') + '/issues';
-      }).catch(function () {});
+      var repo = aboutPane.querySelector('#wbs-about-repo');
+      if (repo && d.repository) repo.href = d.repository;
+      var issues = aboutPane.querySelector('#wbs-about-issues');
+      if (issues && d.repository) issues.href = d.repository.replace(/\/$/, '') + '/issues';
+    }).catch(function () {});
+    var checkUpdateBtn = aboutPane.querySelector('#wbs-about-check-update');
+    if (checkUpdateBtn) {
+      checkUpdateBtn.addEventListener('click', function () {
+        checkForUpdate(true);
+      });
+    }
       // 语言切换 Segmented 控件：随关于页构建，与主题/会话页分段外观一致
       var langSeg = aboutPane.querySelector('.wbs-lang-seg');
       if (langSeg) {
@@ -12680,18 +12690,35 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
     // 自动更新 UI：查询 /api/update-check（force=1 每次面板打开都强制刷新，不受 daemon 6 小时缓存限制）
     // → 有新版则 tab 红点 + 更新卡片 → 点击走 下载→安装→自动重启
-    function checkForUpdate() {
-      api('/api/update-check?force=1').then(function (d) {
+    // manual=true 时给用户加载态和结果提示；自动检测（面板打开）保持静默不打扰。
+    function checkForUpdate(manual) {
+      var checkBtn = aboutPane.querySelector('#wbs-about-check-update');
+      var checkLabel = checkBtn ? checkBtn.querySelector('span') : null;
+      if (manual && checkBtn) {
+        if (checkBtn.disabled) return;
+        checkBtn.disabled = true;
+        if (checkLabel) checkLabel.textContent = t('检测中…');
+      }
+      function restore() {
+        if (manual && checkBtn) {
+          checkBtn.disabled = false;
+          if (checkLabel) checkLabel.textContent = t('检测更新');
+        }
+      }
+      return api('/api/update-check?force=1').then(function (d) {
         var tab = root.querySelector('.wbs-tab[data-tab="about"]');
         var card = aboutPane.querySelector('#wbs-update-card');
         if (tab) tab.classList.remove('wbs-tab-dot');
         if (card) card.style.display = 'none';
-        if (!d || !d.hasUpdate) return; // 无更新或检查失败：清除旧提示后不打扰
+        if (!d || !d.hasUpdate) {
+          if (manual) toast(t('已是最新版本'), false, root, 'success');
+          return d;
+        }
         if (tab) tab.classList.add('wbs-tab-dot');
-        if (!card) return;
+        if (!card) return d;
         card.style.display = '';
         var title = aboutPane.querySelector('#wbs-update-title');
-        if (title) title.textContent = '发现新版本 v' + d.latest;
+        if (title) title.textContent = t('发现新版本') + ' v' + d.latest;
         var notes = aboutPane.querySelector('#wbs-update-notes');
         if (notes) {
           var noteLines = (d.notes || '').split('\n').map(function (l) {
@@ -12699,13 +12726,20 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           }).filter(function (l) {
             return l && !/^SHA-?256[:：]/i.test(l) && !/^[a-f0-9]{64}\s/i.test(l) && !/^https?:\/\//i.test(l) && !/full changelog/i.test(l);
           });
-          notes.textContent = noteLines.join('\n') || '有新版本可用，点击更新。';
+          notes.textContent = noteLines.join('\n') || t('有新版本可用，点击更新。');
         }
         var btn = aboutPane.querySelector('#wbs-update-btn');
         if (btn) {
           btn.onclick = function () { startUpdate(); };
         }
-      }).catch(function () {});
+        if (manual) toast(t('发现新版本') + ' v' + d.latest, false, root, 'success');
+        return d;
+      }).catch(function (e) {
+        if (manual) toast(t('检查更新失败') + '：' + ((e && e.message) || t('未知错误')), true, root);
+      }).then(function (result) {
+        restore();
+        return result;
+      });
     }
 
     function updateLogTimestamp() {
@@ -20372,6 +20406,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     '.wbs-about-ver{font-family:ui-monospace,SF Mono,Menlo,monospace;font-size:11px;font-weight:500;color:var(--wb-icon-tertiary,#999);letter-spacing:.3px}',
     '.wbs-about-feedback{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:var(--wb-button-primary-bg,#1f1f1f);background:rgba(0,0,0,.05);padding:5px 12px;border-radius:999px;text-decoration:none;transition:background .15s;flex-shrink:0;white-space:nowrap}',
     '.wbs-about-feedback:hover{background:rgba(0,0,0,.1)}',
+    '.wbs-about-check-update{border:0;cursor:pointer;font-family:inherit}',
+    '.wbs-about-check-update:disabled{opacity:.55;cursor:default}',
     '.wbs-about-ghbtn{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.06);color:var(--wb-color-text-primary,#1f1f1f);text-decoration:none;transition:background .15s,transform .15s;flex:0 0 32px}',
     '.wbs-about-ghbtn:hover{background:rgba(0,0,0,.1);transform:translateY(-1px)}',
     /* 自动更新：tab 红点 + 更新卡片 */

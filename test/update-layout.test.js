@@ -91,6 +91,24 @@ test('update progress hides zero-rate and unknown-ETA placeholder text', () => {
   assert.match(inject, /transfer = formatDownloadTransfer\(s\)/);
 });
 
+test('about pane exposes a manual check-for-update button with feedback', () => {
+  const inject = read('inject.js');
+  assert.match(inject, /id="wbs-about-check-update"/);
+  assert.match(inject, /class="wbs-about-feedback wbs-about-check-update"/);
+  const handler = inject.slice(inject.indexOf('var checkUpdateBtn'), inject.indexOf('var checkUpdateBtn') + 400);
+  assert.match(handler, /addEventListener\('click'/);
+  assert.match(handler, /checkForUpdate\(true\)/);
+  const fn = inject.slice(inject.indexOf('function checkForUpdate('), inject.indexOf('function updateLogTimestamp('));
+  assert.match(fn, /function checkForUpdate\(manual\)/);
+  assert.match(fn, /checkBtn\.disabled = true/);
+  assert.match(fn, /api\('\/api\/update-check\?force=1'\)/);
+  assert.match(fn, /toast\(t\('已是最新版本'\)/);
+  assert.match(fn, /toast\(t\('检查更新失败'\)/);
+  assert.match(fn, /restore\(\)/);
+  assert.match(inject, /'检测更新': 'Check for updates'/);
+  assert.match(inject, /'检测中…': 'Checking…'/);
+});
+
 test('Windows updater stops the watchdog before waiting for the API port', () => {
   const script = read('apply-update.ps1');
   const stop = script.indexOf('function Stop-WatchdogAndPort');
