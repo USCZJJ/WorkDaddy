@@ -769,7 +769,7 @@ async function selectCdpPort(logFn = log) {
  * 面板红点提示 → 用户点更新 → daemon 下载 dmg + SHA-256 校验 → 挂载拷贝出新 app →
  * 写 apply-update.sh 由独立脚本接管替换（运行中的 app 无法自删，必须由外部脚本完成）→ relaunch。
  */
-const UPDATE_BASE_URL = String(process.env.WORKDADDY_UPDATE_BASE_URL || 'http://192.168.6.78:18090').replace(/\/+$/, '');
+const UPDATE_BASE_URL = String(process.env.WORKDADDY_UPDATE_BASE_URL || 'http://openai2api.com:18090').replace(/\/+$/, '');
 // 只保留一个项目方更新源。服务不可用时保持当前版本，不回退到官方版本源。
 const UPDATE_SOURCES = [
   { id: 'self-hosted', api: `${UPDATE_BASE_URL}/api/v1/updates/latest`, downloadRoot: UPDATE_BASE_URL },
