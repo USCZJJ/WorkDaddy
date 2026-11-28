@@ -295,8 +295,9 @@ const primaryAccountStore = createPrimaryAccountStore(DATA_DIR, (uid) => fs.exis
 // 1.0.3：关于页新增「检测更新」按钮，手动强制检查并给出加载态与结果提示。
 // 1.0.4：修复「检测更新」按钮点击无反应（误用 IDE 局部作用域的 t() 导致 ReferenceError），改用主面板 wbsTranslateString。
 // 1.0.5：关于页新增「下载地址」按钮，一键复制指向最新版的稳定下载链接；/api/about 返回 latestDownloadUrl。
-const DAEMON_VERSION = '1.0.5';
-const DAEMON_BUILD_ID = 'release-1.0.5';
+// 1.0.6：一键静默更新——下载校验后自动调用 apply-update.ps1（/VERYSILENT）替换并重启，无需手动点安装向导；失败自动回滚。
+const DAEMON_VERSION = '1.0.6';
+const DAEMON_BUILD_ID = 'release-1.0.6-silent-update';
 const DAEMON_BASE_WORKDADDY_VERSION = '1.2.23';
 const usageReporter = createUsageReporter({ profile: PROFILE.id, version: DAEMON_VERSION });
 configureAutomationRuntime({version: DAEMON_VERSION, profileId: PROFILE.id, platform: process.platform});
@@ -1298,8 +1299,8 @@ function extractAppFromDmg(dmgPath) {
   });
 }
 
-// 安装：macOS 继续使用 apply-update.sh；Windows 打开已校验的可见 Setup.exe，
-// 由 Inno Setup 确认 WorkBuddy 已退出、替换文件并启动新版。
+// 安装：macOS 调 apply-update.sh；Windows 调 apply-update.ps1（一键静默安装，
+// 备份→替换→重启→校验，失败自动回滚），全程无需用户点击安装向导。
 function applyUpdate() {
   if (updateState.status === 'installer-opened' && updateState.attemptId) {
     updateDebug('installer-already-open', { attemptId: updateState.attemptId, assetName: updateState.assetName });
@@ -1308,7 +1309,7 @@ function applyUpdate() {
       opened: true,
       alreadyOpen: true,
       status: 'installer-opened',
-      message: '安装程序已打开，请到任务栏选择安装窗口完成安装',
+      message: '正在后台安装新版本，请稍候…',
     });
   }
   if (updateApplyPromise) return updateApplyPromise;
@@ -1354,59 +1355,66 @@ function applyUpdateOnce() {
   };
   const markSpawnFailure = (error) => markAttemptFailure(error, 'spawn-error');
   if (IS_WIN) {
-    const { launchWindowsInstaller } = require('./windows-installer-launch.js');
-    // Windows 更新只负责打开已经过 SHA-256 校验的可见 Setup.exe。
-    // 文件替换、WorkBuddy 退出确认和新版启动全部由 Inno Setup 接管；
-    // daemon/watchdog 在安装器真正开始复制前保持运行，因此 UI 不会失联。
+    const scriptPath = path.join(__dirname, 'apply-update.ps1');
+    const appDir = WORKDADDY_DIR_WIN;
     const updatePrefix = (PROFILE.packageName || (PROFILE.id === 'workbuddy-ai' ? 'WorkDaddy-AI' : 'WorkDaddy')) + '-';
     const packageExt = /\.exe$/i.test(updateState.assetName || '') ? '.exe' : '.zip';
     const srcPackage = path.join(UPDATE_DIR, updatePrefix + updateState.latest + packageExt);
+    if (!fs.existsSync(scriptPath)) {
+      const error = new Error('缺少 apply-update.ps1');
+      markAttemptFailure(error, 'preflight-error');
+      return Promise.reject(error);
+    }
     if (!fs.existsSync(srcPackage)) {
       const error = new Error('缺少已下载的新版本安装包');
       markAttemptFailure(error, 'preflight-error');
       return Promise.reject(error);
     }
-    if (packageExt !== '.exe') {
-      const error = new Error('此历史版本只提供 ZIP，无法使用新的可见安装流程；请从发布页下载 Setup.exe');
-      markAttemptFailure(error, 'unsupported-artifact');
-      return Promise.reject(error);
-    }
-    const expectedAsset = updatePrefix + `Setup-${updateState.latest}.exe`;
-    if (String(updateState.assetName || '').toLowerCase() !== expectedAsset.toLowerCase()) {
-      const error = new Error('安装包名称与目标 profile 或版本不一致');
-      markAttemptFailure(error, 'artifact-identity');
-      return Promise.reject(error);
-    }
     attempt.sourcePackage = srcPackage;
+    attempt.targetApp = appDir;
     attempt.assetName = updateState.assetName;
     writeUpdateAttempt(attempt);
-    updateDebug('installer-open', { attemptId: attempt.id, sourcePackage: srcPackage, assetName: updateState.assetName });
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      const child = launchWindowsInstaller(srcPackage);
-      child.once('error', (error) => {
-        if (settled) return;
-        settled = true;
-        markSpawnFailure(error);
-        updateState.status = 'error';
-        updateState.message = '无法打开安装程序';
-        updateState.error = error.message;
-        reject(error);
-      });
-      child.once('spawn', () => {
-        if (settled) return;
-        settled = true;
-        child.unref();
-        attempt.status = 'installer-opened';
-        attempt.installerPid = child.pid;
-        attempt.finishedAt = new Date().toISOString();
-        writeUpdateAttempt(attempt);
-        updateState.status = 'installer-opened';
-        updateState.message = '安装程序已打开';
-        updateDebug('installer-opened', { attemptId: attempt.id, pid: child.pid, assetName: updateState.assetName });
-        resolve({ ok: true, opened: true, status: 'installer-opened', message: '安装程序已打开，请到任务栏选择安装窗口完成安装' });
-      });
+    log('[update] 执行静默更新 apply-update.ps1 attempt=' + attempt.id + ' log=' + applyLog);
+    updateDebug('apply-script-start', { script: 'apply-update.ps1', attemptId: attempt.id, sourcePackage: srcPackage, targetApp: appDir, applyLog });
+    // 更新标记：watchdog 检测到它在 daemon 退出后不自动重启，避免替换窗口期
+    // 抢占 47832 端口/占用安装目录文件。apply-update.ps1 成功/失败都会清理它。
+    const pendingFile = path.join(UPDATE_DIR, 'pending.json');
+    try { fs.writeFileSync(pendingFile, JSON.stringify({ attempt: attempt.id, at: new Date().toISOString() })); } catch (_) {}
+    // wscript.exe（GUI 子系统）是唯一能在 daemon 退出后继续运行的中介：
+    // 它用 ShellExecute 创建完全独立于 Node Job Object 的 powershell 进程，
+    // 避免 daemon 自我退出时把更新脚本连带杀死。
+    let applyVbs;
+    try {
+      applyVbs = resolveApplyUpdateVbs();
+    } catch (e) {
+      markAttemptFailure(e, 'preflight-error');
+      return Promise.reject(e);
+    }
+    const wscript = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wscript.exe');
+    const child = spawn(
+      wscript,
+      ['//nologo', applyVbs, scriptPath, srcPackage, appDir, String(ACTUAL_PORT), applyLog, attempt.id, PROFILE.id],
+      { detached: true, stdio: 'ignore', windowsHide: true }
+    );
+    child.once('error', (error) => {
+      markSpawnFailure(error);
+      updateState.status = 'error';
+      updateState.message = '无法启动静默更新';
+      updateState.error = error.message;
     });
+    child.once('spawn', () => {
+      attempt.status = 'script-started';
+      attempt.scriptPid = child.pid;
+      writeUpdateAttempt(attempt);
+      log('[update] apply-update.ps1 已启动(经 wscript 中介) pid=' + child.pid);
+      updateDebug('apply-script-spawned', { script: 'apply-update.ps1', attemptId: attempt.id, pid: child.pid });
+      updateState.status = 'installer-opened';
+      updateState.message = '正在后台安装新版本，即将自动重启…';
+    });
+    child.unref();
+    // daemon 干净退出释放文件锁（不阻塞事件循环，否则 API 无响应、process.exit 不执行）。
+    setTimeout(() => { try { process.exit(0); } catch (_) {} }, 800);
+    return Promise.resolve({ ok: true, opened: true, status: 'installer-opened', message: '正在后台安装新版本，即将自动重启…' });
   }
   const scriptPath = path.join(__dirname, 'apply-update.sh');
   const appPath = macWorkDaddyAppPath();

@@ -11,7 +11,7 @@
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const { getProfile, profileDataDir } = require('./profiles.js');
 
 const PROFILE_ID = process.env.WBSWITCH_PROFILE || 'workbuddy-cn';
@@ -21,10 +21,50 @@ const PID_FILE = path.join(DATA_DIR, 'watchdog.pid');
 const LOG_FILE = path.join(DATA_DIR, 'watchdog.log');
 const DAEMON_FILE = path.join(__dirname, 'daemon.js');
 const LOCK_PORT = ({'workbuddy-cn':47932,'workbuddy-ai':47933,'codebuddy-cn':47934,'codebuddy-intl':47935})[PROFILE.id];
+const UPDATE_PENDING_FILE = path.join(DATA_DIR, 'update', 'pending.json'); // 静默更新进行中标记
 
 let child = null;
 let stopping = false;
 let restartDelay = 3000;
+
+// 静默更新期间 daemon 会主动退出释放文件锁；此时 watchdog 不能把它复活，
+// 否则会抢占 47832 端口、占用安装目录文件，导致 apply-update.ps1 替换失败。
+// 标记由 apply-update.ps1 在 finally 中删除；有活跃更新进程或标记未过期时一律跳过重启。
+function updateProcessIsActive(pid) {
+  if (process.platform !== 'win32' || !Number.isSafeInteger(pid) || pid <= 0) return false;
+  const command = `Get-CimInstance Win32_Process -Filter \"ProcessId = ${pid}\" -ErrorAction SilentlyContinue | ` +
+    `Where-Object { $_.Name -match '^(powershell|pwsh)(\\.exe)?$' -and $_.CommandLine -match '(?i)apply-update\\.ps1' } | ` +
+    'Select-Object -First 1 ProcessId | ConvertTo-Json -Compress';
+  const result = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command], {
+    encoding: 'utf8', timeout: 10000, windowsHide: true,
+  });
+  return !result.error && result.status === 0 && /ProcessId/.test(String(result.stdout || ''));
+}
+
+function updatePendingIsActive() {
+  if (!fs.existsSync(UPDATE_PENDING_FILE)) return false;
+  let pending = null;
+  try { pending = JSON.parse(fs.readFileSync(UPDATE_PENDING_FILE, 'utf8')); } catch (_) {}
+  const attemptId = pending && typeof pending.attempt === 'string' ? pending.attempt : '';
+  let attempt = null;
+  try {
+    const attemptFile = path.join(path.dirname(UPDATE_PENDING_FILE), 'last-attempt.json');
+    attempt = JSON.parse(fs.readFileSync(attemptFile, 'utf8'));
+  } catch (_) {}
+  const scriptPid = Number(attempt && attempt.attemptId === attemptId ? attempt.scriptPid : 0);
+  if (updateProcessIsActive(scriptPid)) return true;
+  const markedAt = pending && Date.parse(pending.at);
+  const gracePeriodMs = 10 * 60 * 1000;
+  if (Number.isFinite(markedAt) && Date.now() - markedAt < gracePeriodMs) return true;
+  try {
+    fs.unlinkSync(UPDATE_PENDING_FILE);
+    log('已清理确认没有更新进程的过期 pending.json，继续启动 daemon');
+  } catch (error) {
+    log('清理过期 pending.json 失败: ' + error.message);
+    return true;
+  }
+  return false;
+}
 
 function log(...args) {
   const line = `[${new Date().toISOString()}] ${args.join(' ')}\n`;
@@ -60,6 +100,10 @@ function startDaemon() {
     child = null;
     if (stopping) {
       log('daemon 已退出（watchdog 停止中）');
+      return;
+    }
+    if (updatePendingIsActive()) {
+      log('检测到静默更新标记 pending.json，跳过自动重启 daemon（等待 apply-update.ps1 完成替换）');
       return;
     }
     const delay = restartDelay;

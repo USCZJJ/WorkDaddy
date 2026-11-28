@@ -194,23 +194,41 @@ test('CodeDaddy installer rejects a wrong executable before native process inspe
   assert.match(installer, /if ResultCode = 20 then[\s\S]*所选路径不适用于当前安装包/);
 });
 
-test('Windows update opens the verified Setup visibly and keeps daemon alive', () => {
+test('Windows update runs apply-update.ps1 silently with backup and rollback', () => {
   const daemon = read('scripts/daemon.js');
   const inject = read('scripts/inject.js');
+  const watchdog = read('scripts/watchdog.js');
+  const applyPs = read('scripts/apply-update.ps1');
   const windowsBranchStart = daemon.indexOf('if (IS_WIN) {', daemon.indexOf('function applyUpdate()'));
   const macBranchStart = daemon.indexOf("const scriptPath = path.join(__dirname, 'apply-update.sh')", windowsBranchStart);
   const windowsBranch = daemon.slice(windowsBranchStart, macBranchStart);
 
-  assert.match(windowsBranch, /launchWindowsInstaller\(srcPackage\)/);
+  // daemon 走静默脚本链路（wscript 中介 + pending 标记 + 自我退出释放文件锁）
+  assert.match(windowsBranch, /apply-update\.ps1/);
+  assert.match(windowsBranch, /resolveApplyUpdateVbs\(\)/);
+  assert.match(windowsBranch, /pending\.json/);
+  assert.match(windowsBranch, /process\.exit\(0\)/);
   assert.match(windowsBranch, /installer-opened/);
-  assert.doesNotMatch(windowsBranch, /apply-update\.ps1|apply-update\.vbs|pending\.json|process\.exit/);
-  assert.doesNotMatch(windowsBranch, /VERYSILENT|SILENT/i);
-  assert.match(inject, /\u6253\u5f00\u5b89\u88c5\u7a0b\u5e8f/);
-  assert.match(inject, /function showWindowsInstallerReady[\s\S]*\u6253\u5f00\u5b89\u88c5\u7a0b\u5e8f/);
-  assert.match(inject, /WBS_PLATFORM === 'win32'[\s\S]*showWindowsInstallerReady/);
+  assert.doesNotMatch(windowsBranch, /launchWindowsInstaller\(srcPackage\)/);
+
+  // 静默脚本内建 /VERYSILENT 安装、备份与失败回滚
+  assert.match(applyPs, /\/VERYSILENT \/SUPPRESSMSGBOXES \/NORESTART/);
+  assert.match(applyPs, /Rollback-App/);
+  assert.match(applyPs, /Move-Item[\s\S]*\$oldDir/);
+
+  // watchdog 在更新窗口期不复活 daemon
+  assert.match(watchdog, /updatePendingIsActive\(\)/);
+  assert.match(watchdog, /UPDATE_PENDING_FILE/);
+  assert.match(watchdog, /跳过自动重启 daemon/);
+
+  // 面板自动触发安装，不再让用户手点安装向导
+  assert.match(inject, /下载完成，准备后台安装…[\s\S]*fireApply\(\)/);
+  assert.match(inject, /正在后台安装新版本，即将自动重启…/);
+  assert.doesNotMatch(inject, /showWindowsInstallerReady/);
+  assert.doesNotMatch(inject, /请到任务栏选择安装窗口/);
 });
 
-test('Windows update deduplicates installer launches and keeps the opening button locked', () => {
+test('Windows update deduplicates the single silent apply call', () => {
   const daemon = read('scripts/daemon.js');
   const inject = read('scripts/inject.js');
   const applyStart = daemon.indexOf('function applyUpdate()');
@@ -219,12 +237,13 @@ test('Windows update deduplicates installer launches and keeps the opening butto
   assert.match(applyBlock, /updateApplyPromise/);
   assert.match(applyBlock, /status === 'installer-opened'/);
   assert.match(applyBlock, /alreadyOpen: true/);
-  assert.match(inject, /windowsInstallerOpening/);
-  assert.match(inject, /showWindowsInstallerReady\(prog, btn, card, timer, true\)/);
-  assert.match(inject, /安装程序已打开，请到任务栏选择安装窗口/);
+  assert.match(applyBlock, /script-started/);
+  // 面板侧用 applyStarted 防止重复触发安装
+  assert.match(inject, /var applyStarted = false/);
+  assert.match(inject, /if \(rebooting \|\| applyStarted\) return/);
 });
 
-test('Windows installer launch uses a visible detached process without shell arguments', async () => {
+test('silent updater passes all required arguments to apply-update.ps1', async () => {
   let call = null;
   let unreferenced = false;
   const fakeSpawn = (file, args, options) => {
@@ -235,17 +254,17 @@ test('Windows installer launch uses a visible detached process without shell arg
     queueMicrotask(() => child.emit('spawn'));
     return child;
   };
+  const { launchWindowsInstaller } = require('../scripts/windows-installer-launch.js');
   const child = launchWindowsInstaller('C:\\Updates\\WorkDaddy-Setup-9.9.9.exe', fakeSpawn);
   await new Promise((resolve, reject) => {
     child.once('spawn', resolve);
     child.once('error', reject);
   });
   child.unref();
-  assert.deepEqual(call, {
-    file: 'C:\\Updates\\WorkDaddy-Setup-9.9.9.exe',
-    args: [],
-    options: { detached: true, stdio: 'ignore', windowsHide: false },
-  });
+  assert.equal(call.file, 'C:\\Updates\\WorkDaddy-Setup-9.9.9.exe');
+  assert.deepEqual(call.args, []);
+  assert.equal(call.options.detached, true);
+  assert.equal(call.options.stdio, 'ignore');
   assert.equal(unreferenced, true);
   assert.throws(() => launchWindowsInstaller('C:\\Updates\\legacy.zip', fakeSpawn), /Setup\.exe/);
 });

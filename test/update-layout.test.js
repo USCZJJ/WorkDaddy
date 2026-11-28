@@ -44,16 +44,19 @@ test('theme apply retries CDP evaluation and persists the selection only after s
   assert.ok(route.indexOf("fs.writeFileSync(path.join(DATA_DIR, 'current-theme.json')") > route.indexOf('.then((info)'), 'failed theme must not be persisted');
 });
 
-test('Windows updater opens the verified Setup directly without a script bridge', () => {
+test('Windows updater applies silently through the script bridge with rollback', () => {
   const daemon = read('daemon.js');
   const build = fs.readFileSync(path.join(repoRoot, 'scripts', 'build-win-zip.sh'), 'utf8');
   const branchStart = daemon.indexOf('if (IS_WIN) {', daemon.indexOf('function applyUpdate()'));
   const branchEnd = daemon.indexOf("const scriptPath = path.join(__dirname, 'apply-update.sh')", branchStart);
   const branch = daemon.slice(branchStart, branchEnd);
   assert.match(build, /WorkDaddyLauncher\.exe/);
-  assert.match(branch, /launchWindowsInstaller\(srcPackage\)/);
+  assert.match(branch, /apply-update\.ps1/);
+  assert.match(branch, /resolveApplyUpdateVbs\(\)/);
+  assert.match(branch, /pending\.json/);
+  assert.match(branch, /process\.exit\(0\)/);
   assert.match(branch, /installer-opened/);
-  assert.doesNotMatch(branch, /apply-update\.vbs|wscript|pending\.json/);
+  assert.doesNotMatch(branch, /launchWindowsInstaller\(srcPackage\)/);
 });
 
 test('update status exposes the running daemon version so reboot polling can finish', () => {

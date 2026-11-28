@@ -2866,9 +2866,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     '进行中的会话': 'active session(s)', '预计剩余': 'Estimated remaining', ' 秒': ' seconds', ' 分': ' minutes',
     '预计解封：': 'Reset estimate: ', '预计解封：时间未知': 'Reset estimate: unknown', '预计解封': 'Reset estimate', '预计恢复：': 'Recovery estimate: ', '预计恢复：时间未知': 'Recovery estimate: unknown', '预计恢复': 'Recovery estimate', '时间未知': 'Time unknown', '模型限流': 'Model rate limited', '模型限流·': 'Model rate limited ·', '模型限制': 'Model limit', '模型限制·': 'Model limit ·', '模型频率限制': 'Model rate limit', '频率限制': 'Frequency limit', '用量限制': 'Usage limit', '账号状态': 'Account status', '当前没有有效的模型限制记录': 'No active model limit records',
     '当前模型已触发频率限制，已停止自动发送': 'This model is rate limited; automatic sending stopped', '当前模型用量已达限制，已停止自动发送': 'This model has reached its usage limit; automatic sending stopped', '当前账号积分已耗尽': 'This account has no credits left', '模型：': 'Model: ',
-    '无法打开安装程序': 'Could not open the installer',
-    '安装程序已打开，请按提示退出 WorkBuddy 并完成安装。': 'The installer is open. Please quit WorkBuddy as prompted and finish installing.',
-    '安装程序已打开，请到任务栏选择安装窗口；按提示退出 WorkBuddy 后完成安装。': 'The installer is open. Select its window from the taskbar, then quit WorkBuddy as prompted to finish installing.',
+    '无法打开安装程序': 'Could not start the updater',
+    '安装程序已打开，请按提示退出 WorkBuddy 并完成安装。': 'Update is running in the background; WorkDaddy will restart automatically.',
     '停止旧服务…': 'Stopping old service…', '发现新版本，准备更新…': 'New version available; preparing to update…',
     '已应用主题「': 'Theme applied: “', '已跟随系统，当前使用「': 'Following system, currently “', '」外观': '” appearance', '跟随操作系统的深浅色模式自动切换': 'Follow the operating system dark/light mode and switch automatically', '已恢复官方头像': 'Restored the official avatar', '已应用官方头像': 'Applied the official avatar',
     '头像已更新 ✓': 'Avatar updated ✓', '头像处理失败：': 'Avatar processing failed:',
@@ -2977,7 +2976,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     '正在检查更新…': 'Checking for updates…', '无可用安装包': 'No installer package available',
     '发布未提供可信的 SHA-256，已停止更新': 'The release does not provide a trusted SHA-256; update stopped',
     '安装包缺少完整性校验，已停止更新': 'Installer package lacks integrity verification; update stopped',
-    '安装程序已打开，请按提示完成安装': 'The installer is open. Complete the installation as prompted.',
+    '安装程序已打开，请按提示完成安装': 'Updating in the background; WorkDaddy will restart automatically.',
     '未找到 WorkBuddy.exe（可用环境变量 WBSWITCH_WORKBUDDY_BIN 指定）': 'WorkBuddy.exe not found (can be set via the WBSWITCH_WORKBUDDY_BIN environment variable)',
     '注入后未检测到 WorkDaddy 组件（请检查 WorkBuddy 页面是否正常加载）': 'WorkDaddy not detected after injection (check whether the WorkBuddy page loaded correctly)',
     'CodeBuddy 会话库读取失败:': 'CodeBuddy session DB read failed:',
@@ -12825,8 +12824,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       return text;
     }
 
-    // 点击「立即更新」：后台下载并校验。Windows 下载完成后由用户明确打开
-    // 可见 Setup.exe；macOS 继续沿用原有自动安装与重启流程。
+    // 点击「立即更新」：一键静默更新。后台下载并校验后自动安装、自动重启，
+    // 全程无需用户点击安装向导；各平台流程统一。
     function startUpdate() {
       var btn = aboutPane.querySelector('#wbs-update-btn');
       var prog = aboutPane.querySelector('#wbs-update-progress');
@@ -12843,70 +12842,6 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         var failure = formatUpdateFailure(e, '更新失败');
         if (prog) appendUpdateLog(prog, failure);
         try { toast(failure, true, root); } catch (_) {}
-      });
-    }
-
-    var windowsInstallerOpening = false;
-    function openWindowsInstaller(prog, btn) {
-      if (!btn || windowsInstallerOpening) return;
-      windowsInstallerOpening = true;
-      btn.disabled = true;
-      btn.textContent = '正在打开…';
-      appendUpdateLog(prog, '正在打开已校验的安装程序…');
-      api('/api/update-apply', { method: 'POST' }).then(function (result) {
-        if (!result || !result.ok || !result.opened) {
-          var rejected = new Error(formatUpdateFailure(result, '无法打开安装程序'));
-          rejected.payload = result;
-          throw rejected;
-        }
-        btn.textContent = '安装程序已打开';
-        appendUpdateLog(prog, '安装程序已打开，请到任务栏选择安装窗口；按提示退出 WorkBuddy 后完成安装。');
-      }).catch(function (error) {
-        windowsInstallerOpening = false;
-        btn.disabled = false;
-        btn.textContent = '打开安装程序';
-        var failure = formatUpdateFailure(error, '无法打开安装程序');
-        appendUpdateLog(prog, failure);
-        try { toast(failure, true, root); } catch (_) {}
-      });
-    }
-
-    function showWindowsInstallerReady(prog, btn, card, timer, keepDisabled) {
-      if (timer) clearInterval(timer);
-      appendUpdateLog(prog, '即将打开安装包…');
-      var bar = card ? card.querySelector('#wbs-update-bar') : null;
-      var barFill = bar ? bar.querySelector('#wbs-update-bar-fill') : null;
-      if (bar) bar.style.display = '';
-      if (barFill) barFill.style.width = '100%';
-      if (btn) {
-        btn.disabled = !!keepDisabled;
-        btn.textContent = '打开安装程序';
-        btn.onclick = keepDisabled ? null : function () { openWindowsInstaller(prog, btn); };
-      }
-    }
-
-    function openWindowsInstallerAfterDownload(prog, btn, card, timer, resolve, reject) {
-      if (windowsInstallerOpening) return;
-      windowsInstallerOpening = true;
-      showWindowsInstallerReady(prog, btn, card, timer, true);
-      api('/api/update-apply', { method: 'POST' }).then(function (result) {
-        if (!result || !result.ok || !result.opened) {
-          var rejected = new Error(formatUpdateFailure(result, '无法打开安装程序'));
-          rejected.payload = result;
-          throw rejected;
-        }
-        if (btn) {
-          btn.disabled = true;
-          btn.textContent = '安装包已打开';
-          btn.onclick = null;
-        }
-        resolve(true);
-      }).catch(function (error) {
-        windowsInstallerOpening = false;
-        var failure = formatUpdateFailure(error, '无法打开安装程序');
-        appendUpdateLog(prog, failure);
-        try { toast(failure, true, root); } catch (_) {}
-        reject(error);
       });
     }
 
@@ -12979,30 +12914,18 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
               }
               appendUpdateLog(prog, (s.message || '正在下载…') + (s.progress ? ' ' + s.progress + '%' : '') + transfer);
             } else if (st === 'installing') {
-              // Windows 安装由用户打开的 Setup.exe 接管；兼容旧 daemon 的残留
-              // installing 状态时也必须停在安装包入口，不能再次触发自动重启流程。
-              if (WBS_PLATFORM === 'win32') {
-                if (s.downloaded) {
-                  showWindowsInstallerReady(prog, btn, card, timer);
-                  resolve(true);
-                }
-              } else {
-                appendUpdateLog(prog, '正在安装新版本…');
-                if (btn) btn.textContent = '安装中…';
-                fireApply();
-              }
+              // 一键静默更新：各平台下载校验完成后都自动触发安装，无需用户再点。
+              appendUpdateLog(prog, '正在后台安装新版本，即将自动重启…');
+              if (btn) btn.textContent = '安装中…';
+              fireApply();
             } else if (st === 'error') {
               clearInterval(timer);
               var statusError = new Error(formatUpdateFailure(s, '更新出错'));
               statusError.payload = s;
               reject(statusError);
             } else if (st === 'idle' && s.downloaded) {
-              if (WBS_PLATFORM === 'win32') {
-                openWindowsInstallerAfterDownload(prog, btn, card, timer, resolve, reject);
-              } else {
-                appendUpdateLog(prog, '下载完成，准备安装…');
-                fireApply();
-              }
+              appendUpdateLog(prog, '下载完成，准备后台安装…');
+              fireApply();
             } else if (st === 'idle' && s.hasUpdate) {
               appendUpdateLog(prog, s.message || '发现新版本，准备更新…');
             }
