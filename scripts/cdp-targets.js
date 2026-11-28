@@ -163,7 +163,7 @@ function selectPageTarget(targets, profile) {
     if (!isTargetForProfile(target, profile)) return false;
     // CodeBuddy's standalone Agents window is distinct from the IDE and its
     // extension webviews. Wait for that window instead of attaching to the IDE.
-    // [CodeBuddy IDE 状态栏] 主连接保持 1.2.9 原行为：只认 agentManager.html。
+    // [CodeBuddy IDE 状态栏] 主连接只认 agentManager.html。
     // IDE 主窗口（workbench.html）不走主连接——daemon 会先选到先出现的 workbench
     // 且不再重选，导致后打开的 agents 窗口永远等不到完整面板注入；因此 workbench
     // 由 selectIdeTargets 交给 daemon 内独立的 IDE 浮层管理器并行注入。

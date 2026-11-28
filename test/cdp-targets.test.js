@@ -216,7 +216,7 @@ test('CodeBuddy selects only its Agents window; IDE workbench goes to the IDE ov
     const base = 'vscode-file://vscode-app/Applications/' + app + '.app/Contents/Resources/app/out/vs/code/electron-browser/workbench/';
     const ide = {type: 'page', id: 'ide-1', url: base + 'workbench.html'};
     const agents = {type: 'page', id: 'agents-1', url: base + 'agentManager.html'};
-    // [CodeBuddy IDE 状态栏] 主连接保持 1.2.9 原行为：只认 agentManager.html。
+    // [CodeBuddy IDE 状态栏] 主连接只认 agentManager.html。
     // workbench 走主连接会抢占先出现的窗口且不再重选，导致 agents 窗口
     // （后打开）永远等不到完整面板注入——这是实测过的回归，不许复发。
     assert.equal(selectPageTarget([ide], PROFILES[id]), null);
