@@ -8,7 +8,7 @@ const crypto = require('node:crypto');
 const { createStore } = require('./store');
 const { createAuthenticator } = require('./auth');
 const { parseVersion } = require('./version');
-const { validateReleaseInput, PROFILES, CHANNELS, PLATFORMS, ARCHES, MAX_ASSET_BYTES } = require('./validation');
+const { validateReleaseInput, PROFILES, CHANNELS, PLATFORMS, ARCHES, ASSET_TYPES, MAX_ASSET_BYTES } = require('./validation');
 const { ensureDirectory, resolveStoragePath, createStorageKey, writeBuffer, writeStream } = require('./storage');
 const { validatePackageBuffer, packageMetadata, MAX_PACKAGE_BYTES } = require('./package-validator');
 
@@ -134,7 +134,7 @@ async function streamFile(request, response, filePath, options) {
   const stat = await fsp.stat(filePath);
   const tag = `"${options.sha256}"`;
   if (isNotModified(request, tag)) {
-    response.writeHead(304, { ETag: tag, 'Cache-Control': 'public, max-age=31536000, immutable' });
+    response.writeHead(304, { ETag: tag, 'Cache-Control': options.cacheControl || 'public, max-age=31536000, immutable' });
     response.end();
     return;
   }
@@ -153,7 +153,7 @@ async function streamFile(request, response, filePath, options) {
     'Content-Disposition': filenameHeader(options.fileName),
     'Accept-Ranges': 'bytes',
     ETag: tag,
-    'Cache-Control': 'public, max-age=31536000, immutable',
+    'Cache-Control': options.cacheControl || 'public, max-age=31536000, immutable',
     'X-Content-Type-Options': 'nosniff',
   };
   if (range) headers['Content-Range'] = `bytes ${start}-${end}/${stat.size}`;
@@ -239,6 +239,23 @@ function validateUpdateQuery(searchParams) {
   return { product, profile, platform, arch, channel, currentVersion };
 }
 
+function validateDownloadQuery(searchParams) {
+  const product = searchParams.get('product') || 'WorkDaddy';
+  const profile = searchParams.get('profile') || '';
+  const platform = searchParams.get('platform') || '';
+  const arch = searchParams.get('arch') || '';
+  const channel = searchParams.get('channel') || 'stable';
+  const defaultType = { win32: 'setup', darwin: 'dmg', linux: 'deb' }[platform] || '';
+  const type = searchParams.get('type') || defaultType;
+  if (typeof product !== 'string' || !/^[a-zA-Z0-9 _-]{1,80}$/.test(product)) throw new HttpError(400, 'invalid_product', 'product 参数无效');
+  if (!PROFILES.has(profile)) throw new HttpError(400, 'invalid_profile', 'profile 参数无效');
+  if (!PLATFORMS.has(platform)) throw new HttpError(400, 'invalid_platform', 'platform 参数无效');
+  if (!ARCHES.has(arch)) throw new HttpError(400, 'invalid_arch', 'arch 参数无效');
+  if (!CHANNELS.has(channel)) throw new HttpError(400, 'invalid_channel', 'channel 参数无效');
+  if (!ASSET_TYPES.has(type)) throw new HttpError(400, 'invalid_asset_type', 'type 参数无效');
+  return { product, profile, platform, arch, channel, type };
+}
+
 function validatePluginQuery(searchParams) {
   const query = {
     profile: searchParams.get('profile') || '',
@@ -284,6 +301,27 @@ function createDistributionServer(options = {}) {
         const query = validateUpdateQuery(url.searchParams);
         const manifest = store.updateManifest(query, appBaseUrl);
         return sendCacheableJson(request, response, manifest);
+      }
+
+      // 固定不变的下载别名：永远指向符合目标平台的最新已发布安装包。
+      // 直接流式返回（不重定向），保留 Range / ETag / SHA-256 校验链路。
+      if (pathname === '/api/v1/updates/latest/download' && ['GET', 'HEAD'].includes(method)) {
+        const query = validateDownloadQuery(url.searchParams);
+        const release = store.latestRelease(query);
+        if (!release) throw new HttpError(404, 'no_published_release', '当前没有已发布的安装包');
+        const storedRelease = store.getRelease(release.id);
+        const asset = (storedRelease.assets || []).find(
+          (item) => item.platform === query.platform && item.arch === query.arch && item.type === query.type,
+        );
+        if (!asset) throw new HttpError(404, 'asset_not_found', `最新版本没有 ${query.type} 类型的安装包`);
+        const publicAsset = store.getPublicAsset(asset.id);
+        if (!publicAsset) throw new HttpError(404, 'asset_not_found', '安装包尚未发布');
+        const filePath = resolveStoragePath(assetDir, publicAsset.storage_key);
+        return await streamFile(request, response, filePath, {
+          sha256: publicAsset.sha256,
+          fileName: publicAsset.file_name,
+          cacheControl: 'no-cache',
+        });
       }
 
       const assetMatch = /^\/api\/v1\/updates\/assets\/([a-zA-Z0-9._-]+)$/.exec(pathname);
