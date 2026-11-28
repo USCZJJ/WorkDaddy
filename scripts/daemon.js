@@ -557,8 +557,8 @@ const primaryAccountStore = createPrimaryAccountStore(DATA_DIR, (uid) => fs.exis
 // 1.2.81：在共享目标分支加入视频壁纸及失败重试、主题路径边界修复。
 // 1.2.85：成长计划连续登录奖励支持在面板内直接领取到对应账号。
 // 1.2.91：顶部只显示 WorkDaddy 项目版本；关于页显示项目版本与官方基线。
-const DAEMON_VERSION = '1.2.91';
-const DAEMON_BUILD_ID = 'release-1.2.91-growth-one-click';
+const DAEMON_VERSION = '1.0.4';
+const DAEMON_BUILD_ID = 'release-1.0.4';
 const DAEMON_BASE_WORKDADDY_VERSION = '1.2.23';
 const usageReporter = createUsageReporter({ profile: PROFILE.id, version: DAEMON_VERSION });
 configureAutomationRuntime({version: DAEMON_VERSION, profileId: PROFILE.id, platform: process.platform});
