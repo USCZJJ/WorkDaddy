@@ -2720,6 +2720,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     '视频壁纸': 'Video wallpaper', 'MP4 / WebM · 自动静音循环': 'MP4 / WebM · muted loop', '点击或拖拽上传视频': 'Click or drag to upload a video', '点击选择视频，或拖拽到此处': 'Click to choose a video, or drag it here', '最大 128MB；选择图片壁纸会自动移除视频': 'Up to 128MB. Choosing an image wallpaper removes the video.', '移除视频壁纸': 'Remove video wallpaper', '当前视频 · ': 'Current video · ', '仅支持 MP4 / WebM 视频': 'MP4 / WebM videos only', '视频不能超过': 'Video must be under ', '正在上传视频壁纸…': 'Uploading video wallpaper…', '视频壁纸已应用': 'Video wallpaper applied', '视频已保存，但没能显示在界面上；请确认编码为 H.264 / VP9，或重新应用主题': 'Video saved but not displayed. Check that it is H.264 / VP9, or reapply the theme.', '上传视频壁纸失败': 'Video wallpaper upload failed', '已移除视频壁纸': 'Video wallpaper removed', '移除视频壁纸失败': 'Could not remove video wallpaper',
     '未命名账号': 'Unnamed account', '未命名模型': 'Unnamed model', '未命名': 'Unnamed', '未知错误': 'Unknown error', '未知': 'Unknown', '有效期未知': 'Expiry unknown', '未找到输入框': 'Composer not found', '输入框内容为空': 'Composer is empty', '当前输入框暂不支持引用插入': 'The current composer does not support quote insertion', '引用插入失败，请重试': 'Could not insert quote. Please try again', '短语不能为空': 'Quick phrase cannot be empty', '请输入快捷短语': 'Enter a quick phrase', '删除快捷短语': 'Delete quick phrase', '编辑快捷短语': 'Edit quick phrase', '新增快捷短语': 'Add quick phrase', '确定删除': 'Confirm deletion', '确认永久删除': 'Confirm permanent deletion',
     '本机回环 CDP 注入 · 不改官方安装包': 'Local CDP injection · official app untouched', '一个基于 ': 'A ', ' 的 WorkBuddy 桌面端增强工具。零侵入、零重签名——只把界面组件注入到正在运行的 WorkBuddy 渲染进程里。': ' WorkBuddy desktop enhancement tool using Chrome DevTools Protocol (CDP). No intrusion or re-signing; UI components are injected into the running renderer.', '问题反馈': 'Report an issue', '检测更新': 'Check for updates', '检测中…': 'Checking…', '发现新版本': 'New version available', '有新版本可用，点击更新。': 'A new version is available. Click to update.',
+    '下载地址': 'Download link', '复制最新版下载链接': 'Copy the latest download link', '下载链接已复制，可直接分享': 'Download link copied, ready to share', '复制失败，请重试': 'Copy failed, please retry',
     // —— 覆盖度补齐（分区域，模板条目支持 {name} 占位，匹配时最长优先）——
     '(无标题)': 'Untitled', 'GitHub 仓库': 'GitHub repository', '去 GitHub Issues 反馈问题': 'Report an issue on GitHub', '在 GitHub 上给 WorkDaddy 点 Star': 'Star WorkDaddy on GitHub', '，点击打开面板，可拖动': ' – click to open the panel, draggable', 'WorkDaddy，点击打开面板，可拖动': 'WorkDaddy – click to open the panel, draggable', '如果 WorkDaddy 对你有帮助，欢迎在 GitHub 点个 Star。你的支持会让这个小项目持续更新。': 'If WorkDaddy helps you, please star it on GitHub. Your support keeps this small project alive.',
     '元素检查': 'Inspect element', '元素检查不可用：内部模块未加载': 'Element inspector unavailable: internal module not loaded', '元素拾取器尚未加载': 'Element picker is not loaded',
@@ -12399,7 +12400,16 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       syncSleepState();
     }
 
-      // 关于 pane：项目信息卡 + 简洁的错误诊断开关 + 版本
+      // 关于页「下载地址」按钮：优先用 daemon /api/about 返回的链接（跟随更新源配置），
+    // 接口不可用时用公网固定别名的兜底链接，始终指向最新版安装包。
+    var aboutLatestDownloadUrl = '';
+    function fallbackLatestDownloadUrl() {
+      return 'http://openai2api.com:18090/api/v1/updates/latest/download?profile=' +
+        encodeURIComponent(PROFILE_ID) + '&platform=' + encodeURIComponent(WBS_PLATFORM) +
+        '&arch=' + encodeURIComponent(WBS_PLATFORM === 'win32' ? 'x64' : (WBS_PLATFORM === 'darwin' ? 'arm64' : 'x64'));
+    }
+
+    // 关于 pane：项目信息卡 + 简洁的错误诊断开关 + 版本
     function buildAboutPane() {
       if (!aboutPane) return;
       aboutPane.dataset.built = '1';
@@ -12425,6 +12435,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             '<button class="wbs-about-feedback wbs-about-check-update" id="wbs-about-check-update" type="button" title="检测更新" aria-label="检测更新">' +
               '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>' +
               '<span>检测更新</span>' +
+            '</button>' +
+            '<button class="wbs-about-feedback wbs-about-share-download" id="wbs-about-share-download" type="button" title="下载地址" aria-label="复制最新版下载链接">' +
+              '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>' +
+              '<span>下载地址</span>' +
             '</button>' +
             '<a class="wbs-about-feedback" id="wbs-about-issues" href="https://github.com/babygoton/WorkDaddy/issues" target="_blank" rel="noopener" title="去 GitHub Issues 反馈问题">' +
               '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>' +
@@ -12506,11 +12520,23 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       if (repo && d.repository) repo.href = d.repository;
       var issues = aboutPane.querySelector('#wbs-about-issues');
       if (issues && d.repository) issues.href = d.repository.replace(/\/$/, '') + '/issues';
+      if (d.latestDownloadUrl) aboutLatestDownloadUrl = d.latestDownloadUrl;
     }).catch(function () {});
     var checkUpdateBtn = aboutPane.querySelector('#wbs-about-check-update');
     if (checkUpdateBtn) {
       checkUpdateBtn.addEventListener('click', function () {
         checkForUpdate(true);
+      });
+    }
+    var shareDownloadBtn = aboutPane.querySelector('#wbs-about-share-download');
+    if (shareDownloadBtn) {
+      shareDownloadBtn.addEventListener('click', function () {
+        var link = aboutLatestDownloadUrl || fallbackLatestDownloadUrl();
+        copyPlainText(link).then(function () {
+          toast(wbsTranslateString('下载链接已复制，可直接分享', WBS_LANGUAGE), false, root, 'success');
+        }).catch(function () {
+          toast(wbsTranslateString('复制失败，请重试', WBS_LANGUAGE), true, root);
+        });
       });
     }
       // 语言切换 Segmented 控件：随关于页构建，与主题/会话页分段外观一致
@@ -20408,6 +20434,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     '.wbs-about-feedback:hover{background:rgba(0,0,0,.1)}',
     '.wbs-about-check-update{border:0;cursor:pointer;font-family:inherit}',
     '.wbs-about-check-update:disabled{opacity:.55;cursor:default}',
+    '.wbs-about-share-download{border:0;cursor:pointer;font-family:inherit}',
     '.wbs-about-ghbtn{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.06);color:var(--wb-color-text-primary,#1f1f1f);text-decoration:none;transition:background .15s,transform .15s;flex:0 0 32px}',
     '.wbs-about-ghbtn:hover{background:rgba(0,0,0,.1);transform:translateY(-1px)}',
     /* 自动更新：tab 红点 + 更新卡片 */

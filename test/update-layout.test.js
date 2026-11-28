@@ -110,6 +110,19 @@ test('about pane exposes a manual check-for-update button with feedback', () => 
   assert.match(inject, /'检测中…': 'Checking…'/);
 });
 
+test('about pane exposes a download-link button that copies the stable latest URL', () => {
+  const inject = read('inject.js');
+  assert.match(inject, /id="wbs-about-share-download"/);
+  assert.match(inject, /class="wbs-about-feedback wbs-about-share-download"/);
+  const handler = inject.slice(inject.indexOf('var shareDownloadBtn'), inject.indexOf('var shareDownloadBtn') + 550);
+  assert.match(handler, /addEventListener\('click'/);
+  assert.match(handler, /copyPlainText\(link\)/);
+  assert.match(handler, /下载链接已复制，可直接分享/);
+  const daemon = read('daemon.js');
+  assert.match(daemon, /latestDownloadUrl: `\$\{UPDATE_BASE_URL\}\/api\/v1\/updates\/latest\/download/);
+  assert.match(inject, /'下载地址': 'Download link'/);
+});
+
 test('Windows updater stops the watchdog before waiting for the API port', () => {
   const script = read('apply-update.ps1');
   const stop = script.indexOf('function Stop-WatchdogAndPort');

@@ -14580,6 +14580,7 @@ function handleApi(req, res) {
       appVersion: appVersion,
       license: 'AGPL-3.0',
       repository: 'https://github.com/babygoton/WorkDaddy',
+      latestDownloadUrl: `${UPDATE_BASE_URL}/api/v1/updates/latest/download?profile=${encodeURIComponent(PROFILE.id)}&platform=${encodeURIComponent(process.platform)}&arch=${encodeURIComponent(process.arch)}`,
       principle: '本机回环 CDP 注入 · 不改官方安装包',
       platform: IS_WIN ? 'Windows 10+（x64）' : IS_MAC ? 'macOS 11+' : 'Linux',
       author: WORKDADDY_INSTALL_NAME,
