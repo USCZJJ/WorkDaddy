@@ -6,7 +6,7 @@
  * 默认纯静态、不联网；加 --release <version> 才会向更新中心比对 latestVersion。
  *
  *   node tools/verify-governance.js
- *   node tools/verify-governance.js --release 1.0.11
+ *   node tools/verify-governance.js --release 1.0.12
  *
  * 退出码：0 全部通过；1 有红线被破坏。
  */

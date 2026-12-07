@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '版本号（如 1.0.11），留空则从代码读取'
+        description: '版本号（如 1.0.12），留空则从代码读取'
         required: false
         default: ''
 

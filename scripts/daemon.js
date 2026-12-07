@@ -305,8 +305,10 @@ const primaryAccountStore = createPrimaryAccountStore(DATA_DIR, (uid) => fs.exis
 //         CDP/面板探测加重试，停止等待同步最多 10 秒，避免一次 partial 同步永久阻断后续任务。
 // 1.0.11：恢复「逐账号发送后精确删除本轮会话」——补回 session.delete 自动化能力与内置任务步骤；
 //         删除失败只记日志不阻断后续账号，并修复内置任务升级标记过旧导致 upgrades 被跳过的问题。
-const DAEMON_VERSION = '1.0.11';
-const DAEMON_BUILD_ID = 'release-1.0.11';
+// 1.0.12：修复 WorkBuddy 5.12+ 版本化安装目录下账号字段显示「(已加密)」与连续登录读取失败——
+//         取钥候选优先扫描 versions/<ver>/WorkBuddy-app.exe 真实 Electron 二进制，旧布局保留原候选兜底。
+const DAEMON_VERSION = '1.0.12';
+const DAEMON_BUILD_ID = 'release-1.0.12';
 const DAEMON_BASE_WORKDADDY_VERSION = '1.2.23';
 const usageReporter = createUsageReporter({ profile: PROFILE.id, version: DAEMON_VERSION });
 configureAutomationRuntime({version: DAEMON_VERSION, profileId: PROFILE.id, platform: process.platform});
