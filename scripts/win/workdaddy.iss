@@ -56,6 +56,12 @@ UninstallDisplayName={#ProductName} {#AppVersion}
 [Languages]
 Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 
+; 开机自启动为可选项（默认不勾选）。它是安装器与面板开关共用的唯一入口；
+; 指向 wscript + launcher-hidden.vbs，登录后无控制台黑窗。
+; 静默升级会沿用用户上次的选择，不会擅自开启或关闭。
+[Tasks]
+Name: "autostart"; Description: "登录 Windows 时自动启动 {#ProductName}"; GroupDescription: "启动选项:"; Flags: unchecked
+
 [Files]
 Source: "{#StageRoot}\WorkDaddyLauncher.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageRoot}\WorkDaddyLauncher.exe"; Flags: dontcopy
@@ -72,8 +78,7 @@ Name: "{group}\{#ProductName}"; Filename: "{app}\WorkDaddyLauncher.exe"; Working
 Name: "{userdesktop}\{#ProductName}"; Filename: "{app}\WorkDaddyLauncher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\scripts\{#PackageName}-{#AppVersion}.ico"
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "WorkDaddy"; Flags: deletevalue
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "WorkDaddy AI"; Flags: deletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#ProductName}"; ValueData: """{sys}\wscript.exe"" //nologo ""{app}\scripts\launcher-hidden.vbs"""; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
 Filename: "{app}\WorkDaddyLauncher.exe"; Description: "{#StartDescription}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent runasoriginaluser; Check: ShouldAutoLaunch
@@ -97,6 +102,38 @@ var
   DetectedOfficialPath: String;
   SelectedWorkBuddyPath: String;
   SelectedWorkBuddyVersion: String;
+
+const
+  AutostartRunSubkey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+
+function AutostartValueName(): String;
+begin
+  Result := ExpandConstant('{#ProductName}');
+end;
+
+// 只认自己写的启动项（wscript + launcher-hidden.vbs），避免误删同名但属于其他程序的值。
+function AutostartIsOurs(const Value: String): Boolean;
+var
+  Lower: String;
+begin
+  Lower := Lowercase(Value);
+  Result := (Pos('launcher-hidden.vbs', Lower) > 0) and (Pos('wscript', Lower) > 0);
+end;
+
+// 面板开关可能在安装之后才创建启动项，卸载时需单独清理（[Registry] 的 uninsdeletevalue 只覆盖安装器自己写入的那次）。
+procedure RemoveOwnAutostart();
+var
+  Existing: String;
+  Name: String;
+begin
+  Name := AutostartValueName();
+  Existing := '';
+  if RegQueryStringValue(HKCU, AutostartRunSubkey, Name, Existing) then
+  begin
+    if AutostartIsOurs(Existing) then
+      RegDeleteValue(HKCU, AutostartRunSubkey, Name);
+  end;
+end;
 
 function ShouldReplaceRuntime(): Boolean;
 begin
@@ -702,6 +739,7 @@ begin
   // 卸载器不会自动清理，必须在卸载流程里显式删除。
   if CurUninstallStep = usUninstall then
   begin
+    RemoveOwnAutostart();
     GroupShortcut := ExpandConstant('{group}\') + UninstallerDisplayName() + '.lnk';
     if FileExists(GroupShortcut) then
       DeleteFile(GroupShortcut);

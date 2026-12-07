@@ -1,7 +1,9 @@
 'use strict';
 
-const { previewPackage } = require('../../scripts/automation-packages');
-const { CAPABILITIES } = require('../../scripts/automation');
+// 共享校验器的只读镜像；与 scripts/ 原件的一致性由 test/contracts-sync.test.js 保证。
+// 后端不再直接 require 客户端 scripts/，Docker 镜像因此只需 contracts + distribution 两个目录。
+const { previewPackage } = require('../../../packages/contracts/vendor/automation/automation-packages');
+const { CAPABILITIES } = require('../../../packages/contracts/vendor/automation/automation');
 
 const MAX_PACKAGE_BYTES = 1024 * 1024;
 

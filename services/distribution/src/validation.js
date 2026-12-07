@@ -1,15 +1,10 @@
 'use strict';
 
 const path = require('node:path');
-const { parseVersion, validateOfficialVersion } = require('./version');
-
-const PROFILES = new Set(['workbuddy-cn', 'workbuddy-ai', 'codebuddy-cn', 'codebuddy-intl']);
-const CHANNELS = new Set(['stable', 'beta']);
-const PLATFORMS = new Set(['win32', 'darwin', 'linux']);
-const ARCHES = new Set(['x64', 'arm64']);
-const ASSET_TYPES = new Set(['setup', 'portable', 'dmg', 'deb']);
-const INSTALL_MODES = new Set(['installer', 'portable', 'package-manager']);
-const MAX_ASSET_BYTES = 2 * 1024 * 1024 * 1024;
+const { parseVersion, validateOfficialVersion } = require('../../../packages/contracts/src/version');
+const {
+  PROFILES, CHANNELS, PLATFORMS, ARCHES, ASSET_TYPES, INSTALL_MODES, MAX_ASSET_BYTES,
+} = require('../../../packages/contracts/src/constants');
 
 function text(value, label, max = 500) {
   if (value == null) return '';

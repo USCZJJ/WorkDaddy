@@ -1,5 +1,8 @@
 # WorkDaddy 更新与插件分发后端
 
+> 目录：`services/distribution`（源码 `src/`、测试 `test/`、部署 `deploy/`）。
+> 共享契约在 `packages/contracts`，真实线上拓扑与部署口径见 `deploy/README.md`。
+
 这是一个**无前端**的后端服务，负责三件事：
 
 1. 保存项目方主动发布的 WorkDaddy 安装包和版本说明。
@@ -13,7 +16,7 @@
 需要 Node.js 22 或更高版本。后端使用 Node.js 内置 HTTP 和 SQLite，不需要安装第三方 npm 包。
 
 ```powershell
-cd backend
+cd services/distribution
 $env:DISTRIBUTION_PUBLISH_TOKEN = 'replace-with-a-long-random-token'
 $env:DISTRIBUTION_ADMIN_TOKEN = 'replace-with-a-different-long-random-token'
 $env:PUBLIC_BASE_URL = 'http://127.0.0.1:8080'
@@ -27,9 +30,9 @@ npm start
 先复制配置模板并填写三个值：
 
 ```powershell
-cd backend
-Copy-Item .env.example .env
-docker compose --env-file .env up -d --build
+cd services/distribution
+Copy-Item deploy/.env.example deploy/.env
+docker compose -f deploy/compose.yml --env-file deploy/.env up -d --build
 ```
 
 `compose.yml` 默认把容器端口绑定到宿主机 `0.0.0.0:18090`，适合先通过服务器 IP 验证；正式公网使用时应改为仅本机绑定并由 Caddy、Nginx 或云负载均衡负责 HTTPS。`PUBLIC_BASE_URL` 必须填写用户实际访问的地址，并且要与客户端能访问的入口一致。
@@ -116,7 +119,7 @@ GET /api/v1/plugins/{pluginId}/{version}/artifact
 ## 测试
 
 ```powershell
-cd backend
+cd services/distribution
 npm test
 ```
 

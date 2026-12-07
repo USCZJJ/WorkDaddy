@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "id": "daily-growth-and-buddy",
   "name": "派猫猫旅行",
-  "description": "自动选择已拥有的 Buddy，派出旅行并领取旅行礼物。未领养 Buddy 的账号需先在官网同意协议并解锁，此任务会跳过。需要 WorkDaddy 1.0.7 或更新版本。",
+  "description": "自动选择已拥有的 Buddy，派出旅行并领取旅行礼物。未领养 Buddy 的账号需先在官网同意协议并解锁，此任务会跳过。需要 WorkDaddy 1.0.9 或更新版本。",
   "enabled": false,
   "concurrency": { "policy": "skip" },
   "trigger": {

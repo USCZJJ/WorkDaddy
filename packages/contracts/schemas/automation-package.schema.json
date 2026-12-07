@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://workdaddy.local/schemas/automation-package.schema.json",
+  "title": "workdaddy.automation-package",
+  "description": "对应 scripts/automation-packages.js 的 previewPackage；服务端只静态校验与分发，不执行任务。",
+  "type": "object",
+  "required": ["kind", "formatVersion", "id", "version", "name", "task"],
+  "properties": {
+    "kind": { "const": "workdaddy.automation-package" },
+    "formatVersion": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$", "maxLength": 160 },
+    "version": { "type": "string" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "description": { "type": "string" },
+    "author": { "type": "string" },
+    "license": { "type": "string" },
+    "tags": { "type": "array", "maxItems": 20, "items": { "type": "string" } },
+    "requires": { "type": ["object", "null"] },
+    "task": { "type": "object" },
+    "inputs": { "type": "object" }
+  }
+}

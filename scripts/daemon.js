@@ -254,6 +254,7 @@ const { createAutomationLikesClient } = require('./automation-likes.js');
 const { createOfficialAutomationSync } = require('./official-automation-sync.js');
 
 const { createAutomationNotifier } = require('./toast-options.js');
+const autostart = require('./autostart.js');
 const { runCompletionReport, probeAccountCompletion } = require('./completion-report.js');
 const { createPrimaryAccountStore } = require('./primary-account.js');
 const PROFILE = getProfile();
@@ -297,8 +298,15 @@ const primaryAccountStore = createPrimaryAccountStore(DATA_DIR, (uid) => fs.exis
 // 1.0.5：关于页新增「下载地址」按钮，一键复制指向最新版的稳定下载链接；/api/about 返回 latestDownloadUrl。
 // 1.0.6：一键静默更新——下载校验后自动调用 apply-update.ps1（/VERYSILENT）替换并重启，无需手动点安装向导；失败自动回滚。
 // 1.0.7：修复「下载地址」等复制操作只提示成功却没写入系统剪贴板；新增 /api/clipboard，由 daemon 写系统剪贴板。
-const DAEMON_VERSION = '1.0.7';
-const DAEMON_BUILD_ID = 'release-1.0.7';
+// 1.0.8：开机自启动产品化——安装器可选项 + 关于页开关，统一读写 HKCU Run 的无窗口入口，移除游离计划任务。
+// 1.0.9：修复一键静默更新——改用 portable ZIP 整目录替换并做磁盘版本校验，避免安装器沿用注册表 InstallLocation 装到别处；
+//        引入 update-journal.json 作为跨进程事实来源，面板改为四阶段进度 + 真实字节数 + 终态卡片，失败可回滚。
+// 1.0.10：修复自动化切号的官方遗留自锁——会话同步失败标记加时效、历史作业过期不再当准入门槛；
+//         CDP/面板探测加重试，停止等待同步最多 10 秒，避免一次 partial 同步永久阻断后续任务。
+// 1.0.11：恢复「逐账号发送后精确删除本轮会话」——补回 session.delete 自动化能力与内置任务步骤；
+//         删除失败只记日志不阻断后续账号，并修复内置任务升级标记过旧导致 upgrades 被跳过的问题。
+const DAEMON_VERSION = '1.0.11';
+const DAEMON_BUILD_ID = 'release-1.0.11';
 const DAEMON_BASE_WORKDADDY_VERSION = '1.2.23';
 const usageReporter = createUsageReporter({ profile: PROFILE.id, version: DAEMON_VERSION });
 configureAutomationRuntime({version: DAEMON_VERSION, profileId: PROFILE.id, platform: process.platform});
@@ -520,6 +528,7 @@ const UPDATE_REQ_TIMEOUT = 10000; // 网络超时，超时静默失败不阻塞�
 const UPDATE_DIR = path.join(DATA_DIR, 'update'); // 下载/解包目录
 const UPDATE_CHECK_CACHE = path.join(DATA_DIR, 'update-check.json');
 const UPDATE_ATTEMPT_FILE = path.join(UPDATE_DIR, 'last-attempt.json');
+const UPDATE_JOURNAL_FILE = path.join(UPDATE_DIR, 'update-journal.json');
 const UPDATE_DEBUG_LOG = path.join(UPDATE_DIR, 'update-debug.log');
 // 更新状态机（面板轮询用）：idle | checking | downloading | verifying | installing | done | error
 const updateState = {
@@ -598,6 +607,74 @@ function writeUpdateAttempt(attempt) {
     log('[update] 更新尝试记录写入失败: ' + e.message);
   }
 }
+
+// 更新事实来源：update-journal.json 原子落盘，带 seq / phase / targetVersion / installDir。
+// daemon 会在应用更新时自杀，PowerShell 替换文件后新 daemon 才起来；内存里的
+// updateState 无法跨进程存活，只有 journal 能让「发起者 / 执行者 / 观察者」说同一件事。
+// phase: downloading → staged → applying → done / failed / rolled-back
+function readUpdateJournal() {
+  try {
+    const value = JSON.parse(fs.readFileSync(UPDATE_JOURNAL_FILE, 'utf8'));
+    return value && typeof value === 'object' ? value : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeUpdateJournal(patch) {
+  const previous = readUpdateJournal() || {};
+  const next = {
+    ...previous,
+    ...patch,
+    seq: (Number(previous.seq) || 0) + 1,
+    updatedAt: new Date().toISOString(),
+    daemonVersion: DAEMON_VERSION,
+  };
+  try {
+    fs.mkdirSync(UPDATE_DIR, { recursive: true });
+    const temporary = UPDATE_JOURNAL_FILE + '.tmp.' + process.pid;
+    fs.writeFileSync(temporary, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 });
+    fs.renameSync(temporary, UPDATE_JOURNAL_FILE);
+  } catch (error) {
+    log('[update] journal 写入失败: ' + error.message);
+  }
+  return next;
+}
+
+// 启动对账：apply 脚本若崩溃没写终态，用「当前进程实际版本」判定结果。
+// 这样即使安装器把新版装到别处，也不会被误报成成功。
+function reconcileUpdateJournal() {
+  const journal = readUpdateJournal();
+  if (!journal || !journal.phase) return;
+  if (['idle', 'done', 'failed', 'rolled-back'].includes(journal.phase)) return;
+  if (journal.phase === 'applying' || journal.phase === 'boot') {
+    if (journal.targetVersion && journal.targetVersion === DAEMON_VERSION) {
+      // 新版 daemon 已能启动，但终态只能由执行者 apply-update.ps1 在全部校验通过后写。
+      // 这里若抢先写 done，执行者随后校验失败并回滚时，面板会误报「已升级成功」。
+      // 执行者异常退出时由 watchdog 的超时对账写 failed，不会让面板永远等待。
+      if (journal.phase !== 'boot') {
+        writeUpdateJournal({ phase: 'boot', message: '新版服务已启动，等待安装脚本收尾', error: null });
+      }
+    } else {
+      let reason = journal.error || '';
+      if (!reason) {
+        try {
+          const attempt = JSON.parse(fs.readFileSync(UPDATE_ATTEMPT_FILE, 'utf8'));
+          if (attempt && attempt.error) reason = attempt.error;
+        } catch (_) {}
+      }
+      writeUpdateJournal({
+        phase: 'failed',
+        error: reason || '更新未写入当前运行目录，已保留旧版本',
+        message: '更新失败，已保留旧版本',
+      });
+    }
+    return;
+  }
+  writeUpdateJournal({ phase: 'failed', error: '更新进程中断，未应用新版本', message: '更新中断' });
+}
+
+reconcileUpdateJournal();
 
 function macWorkDaddyAppPath() {
   if (process.env.WBSWITCH_APP_PATH) return path.resolve(process.env.WBSWITCH_APP_PATH);
@@ -698,20 +775,30 @@ function selectUpdateAsset(source, manifest, latest) {
   const assets = Array.isArray(manifest.assets) ? manifest.assets : [];
   const packageName = PROFILE.packageName || ({'workbuddy-cn':'WorkDaddy','workbuddy-ai':'WorkDaddy-AI','codebuddy-cn':'CodeDaddy-CN','codebuddy-intl':'CodeDaddy'})[PROFILE.id];
   if (!packageName) return null;
-  const expectedType = IS_WIN ? 'setup' : IS_MAC ? 'dmg' : 'deb';
-  const expectedName = IS_WIN
-    ? `${packageName}-Setup-${latest}.exe`
-    : IS_MAC ? `${packageName}-${latest}.dmg` : `${packageName}-${latest}.deb`;
-  const asset = assets.find((item) => item && item.type === expectedType && item.fileName === expectedName);
-  if (!asset || !asset.downloadUrl || !normalizeAssetSha256(asset.sha256)) return null;
-  let downloadUrl;
-  try {
-    downloadUrl = new URL(asset.downloadUrl);
-    if (downloadUrl.origin !== new URL(UPDATE_BASE_URL).origin || !downloadUrl.pathname.includes('/api/v1/updates/assets/')) return null;
-  } catch (_) {
-    return null;
+  // Windows 运行时更新只用 portable ZIP：Inno Setup 升级会沿用注册表里早先记录的
+  // InstallLocation，可能把新版装到与运行目录不同的位置（16:15 静默更新失败的根因）。
+  // Setup.exe 仅作兜底，供没有 portable 资产的历史发布使用。
+  const candidates = IS_WIN
+    ? [
+        { type: 'portable', name: `${packageName}-Portable-${latest}.zip` },
+        { type: 'setup', name: `${packageName}-Setup-${latest}.exe` },
+      ]
+    : IS_MAC
+      ? [{ type: 'dmg', name: `${packageName}-${latest}.dmg` }]
+      : [{ type: 'deb', name: `${packageName}-${latest}.deb` }];
+  for (const candidate of candidates) {
+    const asset = assets.find((item) => item && item.type === candidate.type && item.fileName === candidate.name);
+    if (!asset || !asset.downloadUrl || !normalizeAssetSha256(asset.sha256)) continue;
+    let downloadUrl;
+    try {
+      downloadUrl = new URL(asset.downloadUrl);
+      if (downloadUrl.origin !== new URL(UPDATE_BASE_URL).origin || !downloadUrl.pathname.includes('/api/v1/updates/assets/')) continue;
+    } catch (_) {
+      continue;
+    }
+    return { ...asset, downloadUrl: downloadUrl.toString() };
   }
-  return { ...asset, downloadUrl: downloadUrl.toString() };
+  return null;
 }
 
 function makeUpdateCandidate(source, manifest) {
@@ -854,6 +941,7 @@ function downloadUpdateInternal() {
     updateState.status = 'error';
     updateState.error = error.message;
     updateState.message = '安装包缺少完整性校验，已停止更新';
+    writeUpdateJournal({ phase: 'failed', error: error.message, message: '安装包缺少完整性校验' });
     updateDebug('download-error', { stage: 'preflight', error: error.message, target: path.basename(target) });
     return Promise.reject(error);
   }
@@ -875,6 +963,7 @@ function downloadUpdateInternal() {
       updateState.status = 'idle';
       updateState.message = '安装包已就绪';
       updateDebug('download-cache-hit', { target: path.basename(target), size: updateState.downloadedBytes });
+      writeUpdateJournal({ phase: 'staged', message: '安装包已就绪（校验通过）', error: null });
       return Promise.resolve(target);
     }
     log(`[update] 丢弃缓存安装包 ${path.basename(target)}: ${checked.reason}`);
@@ -894,6 +983,7 @@ function downloadUpdateInternal() {
       updateState.status = 'error';
       updateState.error = error && error.message ? error.message : String(error);
       updateState.message = '下载安装包失败';
+      writeUpdateJournal({ phase: 'failed', error: updateState.error, message: '下载安装包失败' });
       const failure = error instanceof Error ? error : new Error(String(error));
       log(`[update] 下载失败 stage=stream target=${path.basename(target)} temp=${path.basename(tempTarget)}: ${failure.message}`);
       updateDebug('download-error', { stage: 'stream', error: failure.message, target: path.basename(target), tempTarget: path.basename(tempTarget) });
@@ -946,6 +1036,7 @@ function downloadUpdateInternal() {
           updateState.status = 'error';
           updateState.error = checked.reason;
           updateState.message = '安装包校验失败，已删除损坏包';
+          writeUpdateJournal({ phase: 'failed', error: checked.reason, message: '安装包校验失败' });
           log(`[update] 下载失败 stage=verify target=${path.basename(target)} temp=${path.basename(tempTarget)}: ${checked.reason}`);
           return reject(new Error(checked.reason));
         }
@@ -964,6 +1055,7 @@ function downloadUpdateInternal() {
         updateState.message = '安装包已就绪（校验通过）';
         log(`[update] 下载完成 ${target} sha256=${checked.digest}`);
         updateDebug('download-verified', { target: path.basename(target), size: received, sha256: checked.digest });
+        writeUpdateJournal({ phase: 'staged', message: '安装包已就绪（校验通过）', error: null });
         resolve(target);
       });
       out.on('error', failDownload);
@@ -1340,6 +1432,8 @@ function applyUpdateOnce() {
     pid: process.pid,
     dataDir: DATA_DIR,
     debugLog: UPDATE_DEBUG_LOG,
+    installDir: IS_WIN ? WORKDADDY_DIR_WIN : null,
+    assetName: updateState.assetName,
   };
   updateState.attemptId = attempt.id;
   writeUpdateAttempt(attempt);
@@ -1350,6 +1444,7 @@ function applyUpdateOnce() {
     attempt.finishedAt = new Date().toISOString();
     attempt.error = error && error.message ? error.message : String(error);
     writeUpdateAttempt(attempt);
+    writeUpdateJournal({ phase: 'failed', error: attempt.error, message: '更新失败：' + stage });
     log('[update] 更新尝试失败 stage=' + stage + ': ' + attempt.error);
     updateDebug('apply-error', { stage, attemptId: attempt.id, targetVersion: updateState.latest, error: attempt.error });
     captureException(error, { stage, extra: { platform: process.platform, attemptId: attempt.id, targetVersion: updateState.latest } }).catch(() => {});
@@ -1394,7 +1489,7 @@ function applyUpdateOnce() {
     const wscript = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wscript.exe');
     const child = spawn(
       wscript,
-      ['//nologo', applyVbs, scriptPath, srcPackage, appDir, String(ACTUAL_PORT), applyLog, attempt.id, PROFILE.id],
+      ['//nologo', applyVbs, scriptPath, srcPackage, appDir, String(ACTUAL_PORT), applyLog, attempt.id, PROFILE.id, UPDATE_JOURNAL_FILE, String(updateState.latest || '')],
       { detached: true, stdio: 'ignore', windowsHide: true }
     );
     child.once('error', (error) => {
@@ -1407,6 +1502,14 @@ function applyUpdateOnce() {
       attempt.status = 'script-started';
       attempt.scriptPid = child.pid;
       writeUpdateAttempt(attempt);
+      writeUpdateJournal({
+        phase: 'applying',
+        targetVersion: updateState.latest,
+        installDir: appDir,
+        attemptId: attempt.id,
+        error: null,
+        message: '正在后台应用更新',
+      });
       log('[update] apply-update.ps1 已启动(经 wscript 中介) pid=' + child.pid);
       updateDebug('apply-script-spawned', { script: 'apply-update.ps1', attemptId: attempt.id, pid: child.pid });
       updateState.status = 'installer-opened';
@@ -3569,7 +3672,7 @@ async function automationHttpRequest(request, account) {
     return { ok: response.ok, status: response.status, headers: { 'content-type': response.headers.get('content-type') || '' }, text, json: jsonBody };
   } catch (e) { if (request.isCancelled && request.isCancelled()) throw new Error('任务已停止'); if (e && e.name === 'AbortError') throw new Error('HTTP 请求超时'); throw new Error(e && e.message === 'HTTP 响应超过 1 MiB' ? e.message : 'HTTP 请求失败'); } finally { clearTimeout(timer); clearInterval(cancelTimer); }
 }
-function automationPublicRun(run) { return { id: run.id, taskId: run.taskId, status: run.status, phase: run.phase || 'executing', sync: run.sync || null, stopRequested: !!run.stopRequested, startedAt: run.startedAt, finishedAt: run.finishedAt || 0, error: run.error || '', logs: run.logs, result: run.result || null }; }
+function automationPublicRun(run) { return { id: run.id, taskId: run.taskId, status: run.status, phase: run.phase || 'executing', sync: run.sync || null, stopRequested: run.status === 'running' ? run.stopRequested === true : false, startedAt: run.startedAt, finishedAt: run.finishedAt || 0, error: run.error || '', logs: run.logs, result: run.result || null }; }
 
 // 自动化运行前收拢 WorkDaddy 面板「窗口」，避免其 contenteditable/悬浮层与 WorkBuddy 原生
 // composer 抢焦点或遮挡，导致任务把提示词键入到 WorkDaddy 面板输入框 / 点不到官方发送按钮
@@ -3656,18 +3759,39 @@ async function assertSessionSyncIdle(sessionIds = []) {
     return;
   }
   if (PROFILE.kind !== 'workbuddy') return;
+  // 账号刚切换或应用刚启动时，CDP 可能还在重连、面板里的会话状态探测脚本可能尚未注入。
+  // 这类瞬时不可用不能直接判失败：同步失败会写下阻断后续自动切号的失败标记。
+  if (!cdp.connected) {
+    const deadline = Date.now() + 20000;
+    while (!cdp.connected && Date.now() < deadline) await sleep(250);
+  }
   if (!cdp.connected) throw new Error('无法确认会话状态，请连接 WorkBuddy 后重试');
   const ids = Array.isArray(sessionIds) ? sessionIds.map((id) => String(id || '').trim()).filter(Boolean) : [];
   const expression = ids.length
     ? "typeof window.__wbsSessionsBusy === 'function' ? window.__wbsSessionsBusy(" + JSON.stringify(ids) + ") : (typeof window.__wbsAnySessionBusy === 'function' ? window.__wbsAnySessionBusy() : null)"
     : "typeof window.__wbsAnySessionBusy === 'function' ? window.__wbsAnySessionBusy() : null";
-  const result = await cdpSend('Runtime.evaluate', {
-    expression,
-    returnByValue: true,
-  });
-  const busy = result && result.result && result.result.value;
-  if (result.exceptionDetails || typeof busy !== 'boolean') throw new Error('无法确认会话状态，请等待面板加载后重试');
-  if (busy) throw new Error('当前账号有会话仍在运行，请等待完成或停止后再同步');
+  let lastError = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const result = await cdpSend('Runtime.evaluate', { expression, returnByValue: true });
+      const busy = result && result.result && result.result.value;
+      if (!result.exceptionDetails && typeof busy === 'boolean') {
+        // 有会话在跑属于确定结论，不做重试。
+        if (busy) throw Object.assign(new Error('当前账号有会话仍在运行，请等待完成或停止后再同步'), { definitive: true });
+        return;
+      }
+      lastError = new Error('面板尚未注入会话状态探测');
+    } catch (error) {
+      if (error && error.definitive) throw error;
+      lastError = error;
+      if (!cdp.connected) {
+        const deadline = Date.now() + 5000;
+        while (!cdp.connected && Date.now() < deadline) await sleep(250);
+      }
+    }
+    if (attempt < 3) await sleep(600);
+  }
+  throw new Error('无法确认会话状态，请等待面板加载后重试' + (lastError ? '（' + lastError.message + '）' : ''));
 }
 
 async function assertAccountSwitchIdle() {
@@ -3684,17 +3808,32 @@ function assertAutoCopySucceeded(job) {
   }
 }
 
+// 一次历史失败（尤其是应用刚启动、CDP 尚未就绪导致的状态探测失败）不应该永久阻断
+// 后续的自动切号；同步结果是瞬时的，过期即视为无效，让下一次切号重新尝试。
+const ACCOUNT_SYNC_FAILURE_TTL_MS = 10 * 60 * 1000;
+function activeAccountSyncFailure(uid) {
+  const entry = accountSyncFailures.get(uid);
+  if (!entry) return null;
+  if (Date.now() - Number(entry.at || 0) > ACCOUNT_SYNC_FAILURE_TTL_MS) {
+    accountSyncFailures.delete(uid);
+    log('[automation-switch] 会话同步失败标记已过期，允许重新尝试切号: ' + uid);
+    return null;
+  }
+  return entry;
+}
+
 function recordAccountSyncResult(job) {
   if (!job || !job.targetUid) return;
   try {
     assertAutoCopySucceeded(job);
     accountSyncFailures.delete(job.targetUid);
   } catch (_) {
-    // UI history expires after 30 minutes. Keep a compact failure barrier until
-    // a subsequent successful synchronization proves this account is ready.
+    // Keep a compact failure barrier until a subsequent successful synchronization
+    // proves this account is ready, or until it ages out (see TTL above).
     accountSyncFailures.set(job.targetUid, {
       id: job.id, status: job.status, total: job.total, processed: job.processed,
       failed: job.failed, failedItems: job.failedItems, partial: job.partial, conflicts: job.conflicts,
+      at: Date.now(),
     });
   }
 }
@@ -3707,16 +3846,28 @@ function automationSwitchProgress(options, phase, job = null) {
   } : null });
 }
 
+// 停止请求最多为「会话同步收尾」等待这么久；超过就放弃等待并抛「任务已停止」。
+// 写盘 worker 仍会在后台把队列排空，而下一次切号在 acquireAutomationAccountSwitch 里
+// 还会重新检查 autoCopyWorkerRunning/队列/文件锁，因此提前释放切号闸门不会造成抢跑。
+const AUTOMATION_STOP_SYNC_GRACE_MS = 10000;
 async function waitAutomationSyncJob(job, options) {
   // Completion includes worker cleanup. Keep the account lock while writes drain,
   // even after Stop; releasing it early would let restoration race file commits.
   let finished = false;
-  job.completion.then(() => { finished = true; });
+  job.completion.then(() => { finished = true; }, () => { finished = true; });
+  let cancelledAt = 0;
   while (!finished) {
-    automationSwitchProgress(options, options.isCancelled && options.isCancelled() ? 'stopping-sync' : 'syncing-sessions', job);
+    const cancelled = !!(options.isCancelled && options.isCancelled());
+    if (cancelled && !cancelledAt) cancelledAt = Date.now();
+    automationSwitchProgress(options, cancelled ? 'stopping-sync' : 'syncing-sessions', job);
+    if (cancelled && Date.now() - cancelledAt >= AUTOMATION_STOP_SYNC_GRACE_MS) {
+      log('[automation-switch] 停止请求等待会话同步超过 ' + AUTOMATION_STOP_SYNC_GRACE_MS + 'ms，放弃等待并结束本次切号: ' + job.id);
+      throw new Error('任务已停止');
+    }
     await sleep(200);
   }
   automationSwitchProgress(options, 'syncing-sessions', job);
+  if (options.isCancelled && options.isCancelled()) throw new Error('任务已停止');
   assertAutoCopySucceeded(job);
 }
 
@@ -3728,9 +3879,12 @@ async function acquireAutomationAccountSwitch(options) {
       // Check the latest inbound result, not just an empty queue. A failed job
       // must not silently become permission to switch once its worker stops.
       const uid = String((currentAccount() || {}).uid || '');
-      assertAutoCopySucceeded(accountSyncFailures.get(uid));
+      assertAutoCopySucceeded(activeAccountSyncFailure(uid));
       let latest = null;
       for (const job of autoCopyJobs.values()) if (job.targetUid === uid) latest = job;
+      // autoCopyJobs 里会保留最多 30 分钟的历史作业；只把“最近”的结果当作准入门槛，
+      // 否则一次早先的失败会让该账号永久无法自动切换。
+      if (latest && Date.now() - Number(latest.finishedAt || latest.startedAt || 0) > ACCOUNT_SYNC_FAILURE_TTL_MS) latest = null;
       assertAutoCopySucceeded(latest);
       // No await between the idle check and claiming the synchronous switch lock.
       return assertAccountSwitchIdle();
@@ -4021,8 +4175,54 @@ function startAutomationRun(task, event = null) {
     }
     throw new Error('已点击停止一次，但未确认生成停止；不会重复点击');
   };
+  // Delete exactly the conversation this run created, once its reply is done.
+  // The receipt is the entire allow-list: never look sessions up by title and
+  // never widen the delete when the exact id cannot be confirmed.
+  const deleteAutomationConversation = async (detail) => {
+    const receipt = (detail && detail.receipt) || lastReceipt;
+    if (!receipt || !receipt.userMessageId || !receipt.conversationId || !receipt.accountUid) throw new Error('需要本轮发送返回的会话回执');
+    const accountUid = (currentAccount() || {}).uid;
+    if (!accountUid || String(accountUid) !== String(receipt.accountUid)) throw new Error('账号已变化，未删除会话');
+    const ids = normalizeGrowthSessionIds([receipt.conversationId]);
+    if (ids.length !== 1) throw new Error('会话回执中的 ID 无效，未删除会话');
+    const conversationId = ids[0];
+    // WorkBuddy commits the session row asynchronously after a reply finishes.
+    // Wait for the exact row so a premature delete is never reported as success.
+    const deadline = Date.now() + 12000;
+    let ready = false;
+    while (Date.now() < deadline) {
+      if (isCancelled()) throw new Error('任务已停止');
+      if ((currentAccount() || {}).uid !== accountUid) throw new Error('账号已变化，未删除会话');
+      const rows = await sqliteQuery(
+        'SELECT id FROM sessions WHERE id = ? AND COALESCE(is_background_automation, 0) = 0;',
+        [conversationId]
+      );
+      if (rows.length) { ready = true; break; }
+      await cancellableWait(400, isCancelled);
+    }
+    if (!ready) throw new Error('会话尚未写入本地记录，未删除会话');
+    const result = await cleanupGrowthActivitySessions({
+      ids: [conversationId],
+      request: httpJson,
+      token: API_TOKEN,
+      baseUrl: 'http://127.0.0.1:' + ACTUAL_PORT,
+      log: appendRunLog,
+    });
+    if (!result || result.failed.length || !result.deleted) throw new Error('会话删除未确认成功，已保留会话');
+    // Leave the deleted conversation and refresh the official list, mirroring
+    // the growth cleanup path. A refresh failure is cosmetic, not a task failure.
+    try {
+      await growthNavigate('workbuddy://home');
+      await refreshWorkBuddySessionList(accountUid, 'session-delete');
+    } catch (refreshError) {
+      appendRunLog('session:delete:refresh-failed:' + String(refreshError && refreshError.message || refreshError).slice(0, 120));
+    }
+    appendRunLog('session:delete:ok:' + String(result.deleted));
+    return { ok: true, conversationId, deleted: Number(result.deleted) || 0, accountUid };
+  };
   const sessionAction = async (op, detail) => {
     if (isCancelled()) throw new Error('任务已停止');
+    if (op === 'session.delete') return deleteAutomationConversation(detail);
     if (op === 'session.wait') {
       const receipt = detail.receipt || lastReceipt;
       if (!receipt || !receipt.userMessageId || !receipt.conversationId || !receipt.accountUid) throw new Error('需要本轮发送返回的会话回执');
@@ -5664,7 +5864,7 @@ function startAutomationRun(task, event = null) {
       if (task.id === 'daily-account-checkin' && cdp.connected) {
         cdpSend('Runtime.evaluate', { expression: "window.dispatchEvent(new CustomEvent('workdaddy:accounts-updated'))" }).catch(() => {});
       }
-      try { await runNotifier.cleanup(); } finally { releaseRenderer(); resumeAutomationAfterNavigation(run); }
+      try { await runNotifier.cleanup(); } finally { run.stopRequested = false; releaseRenderer(); resumeAutomationAfterNavigation(run); }
     });
   return run;
 }
@@ -14616,6 +14816,22 @@ function handleApi(req, res) {
     });
   }
 
+  // 开机自启动：安装器复选框与关于页开关共用 /api/autostart，事实来源只有 HKCU Run 里那一个值。
+  // 不加入 PUBLIC_API_PATHS：写操作必须带面板 token，避免任意网页改写用户启动项。
+  if (p === '/api/autostart' && (req.method === 'GET' || req.method === 'POST')) {
+    if (req.method === 'GET') {
+      return Promise.resolve(autostart.getState({ installName: WORKDADDY_INSTALL_NAME }))
+        .then((state) => json(res, 200, { ok: true, ...state }))
+        .catch((e) => json(res, 500, { ok: false, error: e.message }));
+    }
+    return readBody(req).then((body) => {
+      const enabled = !!(body && body.enabled);
+      return Promise.resolve(autostart.setEnabled(enabled, { installName: WORKDADDY_INSTALL_NAME }))
+        .then((state) => json(res, 200, { ok: true, ...state }))
+        .catch((e) => json(res, 500, { ok: false, error: '设置开机自启动失败：' + e.message }));
+    });
+  }
+
   // 关于页：版本/许可/平台/原理/构建信息，面板「关于」tab 直接渲染
   if (req.method === 'GET' && (p === '/api/about' || p === '/api/about/')) {
     let build = { version: DAEMON_VERSION, commit: null, buildAt: null };
@@ -14703,6 +14919,8 @@ function handleApi(req, res) {
       downloadRate: updateState.downloadRate,
       etaSeconds: updateState.etaSeconds,
       attemptId: updateState.attemptId,
+      installDir: IS_WIN ? WORKDADDY_DIR_WIN : null,
+      journal: readUpdateJournal(),
     };
     if (hasApiToken(req)) {
       status.applyLog = path.join(UPDATE_DIR, 'apply.log');
@@ -14713,6 +14931,15 @@ function handleApi(req, res) {
   if (req.method === 'POST' && p === '/api/update-download') {
     if (IS_LINUX) return json(res, 200, { ok: false, started: false, error: '当前平台（Linux）暂不支持自动更新' });
     updateState.error = null;
+    writeUpdateJournal({
+      phase: 'downloading',
+      targetVersion: updateState.latest,
+      fromVersion: DAEMON_VERSION,
+      installDir: IS_WIN ? WORKDADDY_DIR_WIN : null,
+      assetName: updateState.assetName,
+      error: null,
+      message: '正在下载安装包',
+    });
     downloadUpdate().then(() => {
       log('[update] 后台下载任务完成');
     }).catch((e) => {

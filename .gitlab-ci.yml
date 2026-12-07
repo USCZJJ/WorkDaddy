@@ -1,0 +1,163 @@
+# WorkDaddy 自有版本（1.0.x）构建与发布流水线
+#
+# 设计边界（见 docs/agents/release.md、services/distribution/deploy/README.md）：
+#   - 触发：推送 tag v<version> 或手动触发（传入 VERSION）。不自动跟 main/dev 每次提交发布。
+#   - 校验：包内 DAEMON_VERSION、产物文件名、更新中心 latestVersion 三者必须一致。
+#   - 发布资产只上传 portable ZIP；Setup.exe 仅历史兜底，不作为运行时更新源。
+#   - 所有密钥只走 GitLab CI/CD Variables，不进仓库、不进命令行回显。
+#
+# 需要在 GitLab 项目 Settings > CI/CD > Variables 配置的变量（受保护/掩码）：
+#   DIST_BASE_URL        更新中心地址（无尾斜杠），填实际内网入口
+#   DIST_PUBLISH_TOKEN   更新中心发布接口 Bearer token（DISTRIBUTION_PUBLISH_TOKEN）
+#   DIST_CHANNEL         渠道，默认 stable（可不填）
+#   DIST_PUBLISH         设为 1 才执行 publish Job；未设时只构建+校验，不发布
+#
+# Runner 要求（需现场确认后打 tag，并把下方 tags 改成实际值）：
+#   - Windows Runner（shell=pwsh 或 bash），能跑 Python 3、curl、PowerShell；
+#   - build-win-zip.sh 需要 Python 与 Git Bash（Windows Git Bash 亦可）；
+#   - Runner 能访问 DIST_BASE_URL；
+#   - 未确认 Runner tag 前，本文件不写死 tags，使用项目默认 Runner。
+
+stages:
+  - verify
+  - build
+  - publish
+
+variables:
+  DIST_CHANNEL: stable
+
+# -------- 阶段 1：静态校验（不需要 Windows，任意默认 Runner） --------
+verify:governance:
+  stage: verify
+  script:
+    - node --version
+    - node tools/verify-governance.js
+  rules:
+    - when: always
+
+# 校验构建版本与包内 DAEMON_VERSION 一致（仅发版时）
+verify:version:
+  stage: verify
+  variables:
+    GIT_STRATEGY: clone
+  script:
+    - |
+      $ver = "$env:VERSION"
+      if (-not $ver) {
+        $ver = (Select-String -Path scripts\daemon.js -Pattern "const DAEMON_VERSION = '([^']+)'").Matches[0].Groups[1].Value
+      }
+      if ($ver -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION 不是 x.y.z: $ver" }
+      $src = (Select-String -Path scripts\daemon.js -Pattern "const DAEMON_VERSION = '([^']+)'").Matches[0].Groups[1].Value
+      if ($ver -ne $src) { throw "VERSION=$ver 与 scripts/daemon.js DAEMON_VERSION=$src 不一致" }
+      "VERSION=$ver" | Out-File -FilePath version.env -Encoding ascii
+      Write-Host "发布版本: $ver"
+    - Get-Content version.env
+  artifacts:
+    reports:
+      dotenv: version.env
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/ || $VERSION != null'
+
+# -------- 阶段 2：构建 portable ZIP（Windows Runner） --------
+# 注意：本 Job 需在 Windows Runner 上运行；若项目默认 Runner 是 Linux，
+# 请为 Windows Runner 设置 tag（如 win-build）并取消下面 tags 两行注释。
+# tags:
+#   - win-build
+build:windows-portable:
+  stage: build
+  needs:
+    - job: verify:version
+      artifacts: true
+  variables:
+    GIT_STRATEGY: clone
+  script:
+    - |
+      # 版本号来自 verify:version 的 dotenv（VERSION）；未跑校验时回退到源码读取
+      if (-not $env:VERSION) {
+        $env:VERSION = (Select-String -Path scripts\daemon.js -Pattern "const DAEMON_VERSION = '([^']+)'").Matches[0].Groups[1].Value
+      }
+      $env:WORKDADDY_BUILD_VERSION = $env:VERSION
+      $env:WORKDADDY_BUILD_PROFILE = 'workbuddy-cn'
+    - bash scripts/build-win-zip.sh
+    - |
+      $zip = "release\windows\WorkDaddy-Portable-$env:VERSION.zip"
+      if (-not (Test-Path -LiteralPath $zip -PathType Leaf)) { throw "缺少产物: $zip" }
+      $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+      "ZIP=$zip" | Out-File -FilePath build.env -Encoding ascii -Append
+      "ZIP_SHA256=$hash" | Out-File -FilePath build.env -Encoding ascii -Append
+      Write-Host "产物: $zip  sha256=$hash"
+  artifacts:
+    reports:
+      dotenv: build.env
+    paths:
+      - release/windows/WorkDaddy-Portable-*.zip
+    expire_in: 1 week
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/ || $VERSION != null'
+
+# -------- 阶段 3：发布到内网更新中心（需显式 DIST_PUBLISH=1） --------
+# 顺序：建草稿 -> 上传 ZIP -> validate -> publish -> 校验 latest / 下载别名
+publish:distribution:
+  stage: publish
+  needs:
+    - job: build:windows-portable
+      artifacts: true
+  variables:
+    GIT_STRATEGY: none
+  script:
+    - |
+      if (-not $env:DIST_BASE_URL) { throw "缺少 CI Variable: DIST_BASE_URL" }
+      if (-not $env:DIST_PUBLISH_TOKEN) { throw "缺少 CI Variable: DIST_PUBLISH_TOKEN" }
+      if (-not $env:VERSION) { throw "缺少 VERSION（verify:version 未产出）" }
+      if (-not $env:ZIP_SHA256) { throw "缺少 ZIP_SHA256（build Job 未产出）" }
+      $ErrorActionPreference = 'Stop'
+      $base = $env:DIST_BASE_URL.TrimEnd('/')
+      $auth = @{ Authorization = "Bearer $env:DIST_PUBLISH_TOKEN" }
+      $channel = if ($env:DIST_CHANNEL) { $env:DIST_CHANNEL } else { 'stable' }
+      $fileName = "WorkDaddy-Portable-$($env:VERSION).zip"
+      $zipPath = Join-Path (Get-Location) "release\windows\$fileName"
+      if (-not (Test-Path -LiteralPath $zipPath -PathType Leaf)) { throw "缺少产物: $zipPath" }
+
+      # 1) 建草稿。notes 用 UTF-8 base64 传，避免中文乱码
+      $notes = "WorkDaddy v$($env:VERSION)"
+      $notesB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($notes))
+      $body = @{
+        product = 'WorkDaddy'
+        profile = 'workbuddy-cn'
+        version = $env:VERSION
+        baseOfficialVersion = '1.2.23'
+        channel = $channel
+        notes = $notesB64
+        assets = @(@{
+          id = "win-portable-$($env:VERSION)"
+          platform = 'win32'
+          arch = 'x64'
+          type = 'portable'
+          fileName = $fileName
+        })
+        createdBy = 'gitlab-ci'
+      } | ConvertTo-Json -Depth 6
+      $draft = Invoke-RestMethod -Uri "$base/api/v1/admin/releases" -Method Post -Headers $auth -ContentType 'application/json' -Body $body
+      $releaseId = $draft.release.id
+      $assetId = $draft.release.assets[0].id
+      Write-Host "草稿已创建: release=$releaseId asset=$assetId"
+
+      # 2) 上传原始二进制（非 Base64），服务端重算 size / sha256
+      $upload = Invoke-RestMethod -Uri "$base/api/v1/admin/releases/$releaseId/assets/$assetId" `
+        -Method Put -Headers $auth -ContentType 'application/octet-stream' `
+        -InFile $zipPath
+      if ($upload.asset.sha256 -ne $env:ZIP_SHA256) {
+        throw "上传 sha256 不一致：本地 $($env:ZIP_SHA256) / 服务端 $($upload.asset.sha256)"
+      }
+
+      # 3) 校验并发布
+      Invoke-RestMethod -Uri "$base/api/v1/admin/releases/$releaseId/validate" -Method Post -Headers $auth | Out-Null
+      Invoke-RestMethod -Uri "$base/api/v1/admin/releases/$releaseId/publish" -Method Post -Headers $auth | Out-Null
+      Write-Host "版本 $($env:VERSION) 已发布"
+
+      # 4) 回读校验：latest 必须返回新版本；用旧版本请求必须 hasUpdate=true
+      $latest = Invoke-RestMethod -Uri "$base/api/v1/updates/latest?profile=workbuddy-cn&platform=win32&arch=x64&currentVersion=1.0.0&channel=$channel"
+      if ($latest.latestVersion -ne $env:VERSION) { throw "latestVersion=$($latest.latestVersion)，期望 $($env:VERSION)" }
+      "已校验 latestVersion=$($latest.latestVersion) hasUpdate=$($latest.hasUpdate)"
+  rules:
+    - if: '$DIST_PUBLISH == "1" && ($CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/ || $VERSION != null)'

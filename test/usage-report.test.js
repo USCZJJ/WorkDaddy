@@ -11,7 +11,7 @@ function fixture(t, extra = {}) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   let time = Date.parse('2026-09-10T04:00:00Z'), enabled = true;
   const calls = [];
-  const options = { dataDir: dir, profile: 'workbuddy-cn', version: '1.0.7',
+  const options = { dataDir: dir, profile: 'workbuddy-cn', version: '1.0.11',
     now: () => time, enabled: () => enabled,
     installationId: () => '11111111-1111-4111-8111-111111111111',
     send: async (body) => { calls.push(body); return { status: 204 }; }, ...extra };

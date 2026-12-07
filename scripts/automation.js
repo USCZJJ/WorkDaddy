@@ -81,6 +81,7 @@ for (const [id, zh, en, example, descriptionZh, descriptionEn] of [
   ['session.create', '新建会话并发送', 'Create and send', {op:'session.create',message:'你好',model:'deepseek-v4.1-flash',cwd:'/Users/me/project',saveAs:'receipt'}, '保存现有新建页草稿后发送第一条消息；V2 可选 model（精确模型 ID），发送后恢复原新建任务模型偏好；V2 可选 cwd（绝对路径）或 workspace（侧栏工作区名）指定新会话的工作目录，不指定则落在 WorkBuddy 默认目录（~/WorkBuddy/<时间戳>）；工作区不存在或绑定校验不通过时拒绝发送，不会退回默认目录。返回绑定账号、会话和请求的回执。', 'Preserve a New Task draft and send the first message. V2 accepts an optional model ID and restores the New Task model preference after sending. V2 also accepts an optional cwd (absolute path) or workspace (sidebar workspace name) to bind the new conversation to that working directory; without it the conversation lands in the WorkBuddy default directory (~/WorkBuddy/<timestamp>). A missing workspace or a failed binding check aborts the send instead of falling back to the default directory. Returns an account/conversation/request receipt.'],
   ['session.send', '向指定可见会话发送', 'Send to visible session', {op:'session.send',conversationId:'{{vars.receipt.conversationId}}',message:'继续',model:'deepseek-v4.1-flash',saveAs:'receipt'}, '仅发送到已挂载且选中的指定会话；V2 可选 model（精确模型 ID），切换后会话保留该模型。草稿非空时拒绝，未确认发送不会自动重发。', 'Send only to a selected mounted conversation. V2 accepts an optional model ID, which remains selected in the conversation. Reject occupied drafts and never automatically resend unconfirmed sends.'],
   ['session.wait', '等待指定回复完成', 'Wait for bound reply', {op:'session.wait',receipt:'{{vars.receipt}}',timeoutMs:180000}, '按回执绑定账号、会话和请求等待完成；失败、取消或身份变化时退出。', 'Wait by account/conversation/request receipt; fail on errors, cancellation or identity changes.'],
+  ['session.delete', '删除本轮会话', 'Delete this run conversation', {op:'session.delete',receipt:'{{vars.receipt}}'}, '按本轮发送回执精确删除这一个会话（本地数据库记录、消息文件及同源副本），不可恢复。只接受含账号、会话和消息 ID 的回执；账号或会话变化、会话尚未落库、删除接口未确认成功时失败，不会按名称查找或删除其它会话。建议配合 logic.catch，让删除失败只记日志、不影响后续账号。', 'Delete exactly the receipt-bound conversation from this run, including its local DB row, message files and lineage copies. This is irreversible. Requires a receipt with account, conversation and message ids; refuses when the account changed, the row is not committed yet, or the delete API does not confirm success. Never discovers conversations by name. Combine with logic.catch so a failed delete only writes a log instead of stopping later accounts.'],
   ['state.checkpoint', '保存检查点', 'Save checkpoint', {op:'state.checkpoint',key:'progress',value:{done:'{{vars.done}}'}}, '显式保存进度，使用 state.get 恢复；不会自动重放发送或其他副作用。', 'Explicitly save progress; restore with state.get. Never automatically replay sends or other side effects.'],
 ]) CAPABILITIES.push({id,zh,en,example,descriptionZh,descriptionEn});
 for (const item of CAPABILITIES) {
@@ -335,7 +336,12 @@ function installBuiltinTask(dataDir, file, profile) {
   const installedHash = builtinContentHash(tasks[index]);
   const knownHistoricalHashes = Array.isArray(task.upgradeFromContentHashes) ? task.upgradeFromContentHashes : [];
   const expectedHash = previous && typeof previous === 'object' ? String(previous.contentHash || '') : '';
-  const unchanged = expectedHash ? installedHash === expectedHash : knownHistoricalHashes.includes(installedHash);
+  // A managed marker can be stale (e.g. a partially applied upgrade). Treat any
+  // hash we shipped as a known baseline on either side, so the new preset can
+  // repair the installed task instead of permanently marking it user-owned.
+  const unchanged = expectedHash
+    ? (installedHash === expectedHash || knownHistoricalHashes.includes(installedHash) || knownHistoricalHashes.includes(expectedHash))
+    : knownHistoricalHashes.includes(installedHash);
   if (!unchanged) {
     writeMarker({ managed: false });
     return { status: 'skipped', revision };
@@ -1034,6 +1040,7 @@ async function executeTask(taskInput, options = {}) {
       const receipt = await options.sessionAction(op, detail); ctx.vars.session = receipt; return receipt;
     }
     if (op === 'session.wait') { if (typeof options.sessionAction !== 'function') throw new Error('会话能力不可用'); return options.sessionAction(op, {...resolveValue(step,ctx),receipt:resolveValue(step.receipt,ctx)||ctx.vars.session}); }
+    if (op === 'session.delete') { if (typeof options.sessionAction !== 'function') throw new Error('会话能力不可用'); return options.sessionAction(op, { ...resolveValue(step,ctx), receipt: resolveValue(step.receipt,ctx) || ctx.vars.session }); }
     if (op === 'growth.complete') {
       if (typeof options.growthComplete !== 'function') throw new Error('成长计划一键完成能力不可用');
       const result = await options.growthComplete({

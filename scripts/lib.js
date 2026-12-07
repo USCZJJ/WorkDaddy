@@ -130,22 +130,52 @@ function wdCompatConfiguredExe() {
   }
 }
 
+// WorkBuddy 5.12+ uses a versioned layout: the root WorkBuddy.exe is only a
+// launcher stub that exits without running ELECTRON_RUN_AS_NODE scripts, so it
+// cannot expose the storage binding. The real Electron binary lives in
+// versions/<version>/WorkBuddy-app.exe under the same installation root.
+function wdCompatVersionedExeCandidates(exe, pathApi) {
+  const found = [];
+  const stem = pathApi.basename(exe, '.exe');
+  try {
+    const versionsDir = pathApi.join(pathApi.dirname(exe), 'versions');
+    const dirs = fs.readdirSync(versionsDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name)
+      .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+    const names = [...new Set([`${stem}-app.exe`, 'WorkBuddy-app.exe', 'WorkBuddyAI-app.exe'])];
+    for (const dir of dirs) {
+      for (const name of names) {
+        const candidate = pathApi.join(versionsDir, dir, name);
+        if (fs.existsSync(candidate)) found.push(candidate);
+      }
+    }
+  } catch (_) {}
+  return found;
+}
+
 function wdCompatWindowsExeCandidates(options = {}) {
   const pathApi = path.win32;
   const localAppData = String(options.localAppData || process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'));
   const profileId = String(options.profileId || process.env.WBSWITCH_PROFILE || 'workbuddy-cn').trim().toLowerCase();
   const configured = String(options.configured || '').trim();
-  const candidates = [];
+  const bases = [];
   // CodeBuddy cannot expose WorkBuddy's storage binding. Keep both official
   // WorkBuddy binaries available as key providers when importing their
   // encrypted account backups into a CodeBuddy profile.
   if (profileId === 'workbuddy-cn' || profileId === 'workbuddy-ai') {
-    if (configured) candidates.push(configured);
+    if (configured) bases.push(configured);
   }
-  candidates.push(
+  bases.push(
     pathApi.join(localAppData, 'Programs', 'WorkBuddy', 'WorkBuddy.exe'),
     pathApi.join(localAppData, 'Programs', 'WorkBuddyAI', 'WorkBuddyAI.exe'),
   );
+  // Prefer the real versioned Electron binary over the root launcher stub;
+  // keep the original entry as a fallback for pre-5.12 installations.
+  const candidates = [];
+  for (const base of bases) {
+    candidates.push(...wdCompatVersionedExeCandidates(base, pathApi), base);
+  }
   return [...new Set(candidates.filter(Boolean))];
 }
 

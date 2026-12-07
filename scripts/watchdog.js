@@ -22,6 +22,7 @@ const LOG_FILE = path.join(DATA_DIR, 'watchdog.log');
 const DAEMON_FILE = path.join(__dirname, 'daemon.js');
 const LOCK_PORT = ({'workbuddy-cn':47932,'workbuddy-ai':47933,'codebuddy-cn':47934,'codebuddy-intl':47935})[PROFILE.id];
 const UPDATE_PENDING_FILE = path.join(DATA_DIR, 'update', 'pending.json'); // 静默更新进行中标记
+const UPDATE_JOURNAL_FILE = path.join(DATA_DIR, 'update', 'update-journal.json');
 
 let child = null;
 let stopping = false;
@@ -41,8 +42,40 @@ function updateProcessIsActive(pid) {
   return !result.error && result.status === 0 && /ProcessId/.test(String(result.stdout || ''));
 }
 
+// 执行者（apply-update.ps1）异常退出、来不及写终态时，由 watchdog 做超时对账：
+// 原子写 failed 终态，让面板拿到明确结果，也避免 daemon 重启后再次把 applying 结算。
+function settleStaleUpdateJournal(reason) {
+  try {
+    const previous = fs.existsSync(UPDATE_JOURNAL_FILE)
+      ? JSON.parse(fs.readFileSync(UPDATE_JOURNAL_FILE, 'utf8')) : {};
+    if (previous && ['done', 'failed', 'rolled-back'].includes(previous.phase)) return;
+    const next = {
+      ...previous,
+      phase: 'failed',
+      message: '更新中断，已保留旧版本',
+      error: reason,
+      seq: (Number(previous.seq) || 0) + 1,
+      updatedAt: new Date().toISOString(),
+    };
+    const temporary = UPDATE_JOURNAL_FILE + '.tmp.' + process.pid;
+    fs.writeFileSync(temporary, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 });
+    fs.renameSync(temporary, UPDATE_JOURNAL_FILE);
+  } catch (error) {
+    log('写入更新中断终态失败: ' + error.message);
+  }
+}
+
 function updatePendingIsActive() {
   if (!fs.existsSync(UPDATE_PENDING_FILE)) return false;
+  // 执行者已把 journal 写到终态时，pending.json 只是残留标记，不该继续阻塞重启。
+  try {
+    const journal = JSON.parse(fs.readFileSync(UPDATE_JOURNAL_FILE, 'utf8'));
+    if (journal && ['done', 'failed', 'rolled-back'].includes(journal.phase)) {
+      try { fs.unlinkSync(UPDATE_PENDING_FILE); } catch (_) {}
+      log('更新 journal 已到终态，清理 pending.json 并恢复守护');
+      return false;
+    }
+  } catch (_) {}
   let pending = null;
   try { pending = JSON.parse(fs.readFileSync(UPDATE_PENDING_FILE, 'utf8')); } catch (_) {}
   const attemptId = pending && typeof pending.attempt === 'string' ? pending.attempt : '';
@@ -51,14 +84,21 @@ function updatePendingIsActive() {
     const attemptFile = path.join(path.dirname(UPDATE_PENDING_FILE), 'last-attempt.json');
     attempt = JSON.parse(fs.readFileSync(attemptFile, 'utf8'));
   } catch (_) {}
-  const scriptPid = Number(attempt && attempt.attemptId === attemptId ? attempt.scriptPid : 0);
+  // last-attempt.json 里的主键是 id（不是 attemptId），此前字段名写错会让进程探测恒为 false。
+  const scriptPid = Number(attempt && attempt.id === attemptId ? attempt.scriptPid : 0);
   if (updateProcessIsActive(scriptPid)) return true;
-  const markedAt = pending && Date.parse(pending.at);
-  const gracePeriodMs = 10 * 60 * 1000;
+  let markedAt = pending && Date.parse(pending.at);
+  if (!Number.isFinite(markedAt)) {
+    try { markedAt = fs.statSync(UPDATE_PENDING_FILE).mtimeMs; } catch (_) {}
+  }
+  // 正常更新最长约 90 秒（替换 + 60 秒 daemon 就绪轮询）；5 分钟足够宽裕，
+  // 又不会让「脚本崩了但 pending.json 还在」把守护阻塞太久。
+  const gracePeriodMs = 5 * 60 * 1000;
   if (Number.isFinite(markedAt) && Date.now() - markedAt < gracePeriodMs) return true;
+  settleStaleUpdateJournal('更新执行者已退出且未写入终态，超时对账判定为失败');
   try {
     fs.unlinkSync(UPDATE_PENDING_FILE);
-    log('已清理确认没有更新进程的过期 pending.json，继续启动 daemon');
+    log('已按超时对账写 failed 终态并清理 pending.json，继续启动 daemon');
   } catch (error) {
     log('清理过期 pending.json 失败: ' + error.message);
     return true;

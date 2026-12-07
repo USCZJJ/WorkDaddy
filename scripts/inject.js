@@ -2524,7 +2524,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     '收起': 'Collapse',
     '输入框仍有内容，未确认发送；不会自动重发': 'The composer still contains text, so sending was not confirmed. It will not be retried automatically',
     '派猫猫旅行': 'Send Buddy traveling',
-    '自动选择已拥有的 Buddy，派出旅行并领取旅行礼物。未领养 Buddy 的账号需先在官网同意协议并解锁，此任务会跳过。需要 WorkDaddy 1.0.7 或更新版本。': 'Select an owned Buddy, send it traveling, and claim travel gifts. Accounts without an adopted Buddy are skipped until the agreement is accepted and Buddy is unlocked on the official site. Requires WorkDaddy 1.0.7 or later.',
+    '自动选择已拥有的 Buddy，派出旅行并领取旅行礼物。未领养 Buddy 的账号需先在官网同意协议并解锁，此任务会跳过。需要 WorkDaddy 1.0.9 或更新版本。': 'Select an owned Buddy, send it traveling, and claim travel gifts. Accounts without an adopted Buddy are skipped until the agreement is accepted and Buddy is unlocked on the official site. Requires WorkDaddy 1.0.9 or later.',
     '账号 {account}：开始检查猫猫旅行': 'Account {account}: Checking Buddy travel', '当前 Buddy 查询失败': 'Could not load current Buddy', 'Buddy 列表查询失败': 'Could not load Buddy list',
     '账号 {account}：尚未领养 Buddy，跳过旅行；请先在官网同意领养协议并解锁': 'Account {account}: No adopted Buddy. Accept the agreement and unlock Buddy on the official site first.',
     '选择当前 Buddy 失败': 'Could not select current Buddy', '账号 {account}：已选择拥有的 Buddy': 'Account {account}: Selected an owned Buddy', '账号 {account}：Buddy 查询或选择失败：{reason}': 'Account {account}: Buddy lookup or selection failed: {reason}',
@@ -2721,6 +2721,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     '未命名账号': 'Unnamed account', '未命名模型': 'Unnamed model', '未命名': 'Unnamed', '未知错误': 'Unknown error', '未知': 'Unknown', '有效期未知': 'Expiry unknown', '未找到输入框': 'Composer not found', '输入框内容为空': 'Composer is empty', '当前输入框暂不支持引用插入': 'The current composer does not support quote insertion', '引用插入失败，请重试': 'Could not insert quote. Please try again', '短语不能为空': 'Quick phrase cannot be empty', '请输入快捷短语': 'Enter a quick phrase', '删除快捷短语': 'Delete quick phrase', '编辑快捷短语': 'Edit quick phrase', '新增快捷短语': 'Add quick phrase', '确定删除': 'Confirm deletion', '确认永久删除': 'Confirm permanent deletion',
     '本机回环 CDP 注入 · 不改官方安装包': 'Local CDP injection · official app untouched', '一个基于 ': 'A ', ' 的 WorkBuddy 桌面端增强工具。零侵入、零重签名——只把界面组件注入到正在运行的 WorkBuddy 渲染进程里。': ' WorkBuddy desktop enhancement tool using Chrome DevTools Protocol (CDP). No intrusion or re-signing; UI components are injected into the running renderer.', '问题反馈': 'Report an issue', '检测更新': 'Check for updates', '检测中…': 'Checking…', '发现新版本': 'New version available', '有新版本可用，点击更新。': 'A new version is available. Click to update.',
     '下载地址': 'Download link', '复制最新版下载链接': 'Copy the latest download link', '下载链接已复制，可直接分享': 'Download link copied, ready to share', '复制失败，请重试': 'Copy failed, please retry',
+    // 一键更新状态（由 update-journal 驱动的四阶段条）
+    '事件记录': 'Events', '更新服务已断开，等待新版本启动…': 'Update service disconnected; waiting for the new version to start…', '正在应用更新并重启…': 'Applying update and restarting…', '替换文件期间服务会短暂断开': 'The service disconnects briefly while files are being replaced', '更新未完成': 'Update did not complete', '服务版本与目标版本不一致': 'Running version does not match the target version', '新版本服务在 90 秒内未恢复，请展开事件记录排查': 'The new service did not recover within 90 seconds; expand the event log for details', '安装包已就绪，正在准备安装…': 'Package verified, preparing to install…',
     // —— 覆盖度补齐（分区域，模板条目支持 {name} 占位，匹配时最长优先）——
     '(无标题)': 'Untitled', 'GitHub 仓库': 'GitHub repository', '去 GitHub Issues 反馈问题': 'Report an issue on GitHub', '在 GitHub 上给 WorkDaddy 点 Star': 'Star WorkDaddy on GitHub', '，点击打开面板，可拖动': ' – click to open the panel, draggable', 'WorkDaddy，点击打开面板，可拖动': 'WorkDaddy – click to open the panel, draggable', '如果 WorkDaddy 对你有帮助，欢迎在 GitHub 点个 Star。你的支持会让这个小项目持续更新。': 'If WorkDaddy helps you, please star it on GitHub. Your support keeps this small project alive.',
     '元素检查': 'Inspect element', '元素检查不可用：内部模块未加载': 'Element inspector unavailable: internal module not loaded', '元素拾取器尚未加载': 'Element picker is not loaded',
@@ -2737,6 +2739,15 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     '打开面板失败:': 'Could not open panel:', '无法连接本地服务:': 'Cannot connect to local service:', '退出失败:': 'Could not log out:', '登录失败，请关闭后重试': 'Login failed, please close and retry', '登录方式': 'Login method', '请求超时': 'Request timed out', '超时': 'Timeout',
     '开启「弹窗自动点允许」？': 'Enable “auto-allow dialogs”?', '开启「系统级工具放行」？': 'Enable “system-wide tool allow”?', '开启后，AI 可直接读写工作区外的任意文件，不再逐次询问。': 'When enabled, the AI can read and write any file outside the workspace without asking each time.', '风险：误改文件时不会提醒。': 'Risk: accidental edits will not trigger warnings.', '开启后 npm、git、curl、python3 等常用命令直接本地执行，不再先进沙箱': 'When enabled, common commands like npm, git, curl, and python3 run directly without the sandbox first', '开启后仅阻止系统睡眠，显示器可黑屏省电': 'When enabled, only system sleep is blocked; the display can still turn off to save power', '开启，移入回收站': 'Enable and move to Trash', '关闭（指令块已移除）': 'Off (custom prompt block removed)', '开启（指令块已写入 app-config.customPrompt）': 'On (custom prompt block written to app-config.customPrompt)', '允许完全访问': 'Allow full access', '环境变量': 'Environment variable', '命令行参数': 'Command-line arguments', '隐藏工具已呼出': 'Hidden tools revealed',
     '这会把该备份覆盖到官方 models.json 中，同 id 的旧配置将被移除。': 'This overwrites the official models.json with this backup; old configs with the same id are removed.', '输入框非空，已放弃自动发送，避免覆盖你的输入': 'Composer is not empty; automatic send was skipped to avoid overwriting your input', '输入框占用': 'Composer in use', '接口返回 HTTP': 'API returned HTTP', '发送经过脱敏的错误诊断': 'Send redacted error diagnostics',
+    '退出码': 'exit code', '（基于官方 WorkDaddy v': ' (based on official WorkDaddy v',
+    '正在后台安装新版本，即将自动重启…': 'Installing the new version in the background, restarting shortly…', '下载完成，准备后台安装…': 'Download complete, preparing the background install…',
+    '开机自动启动': 'Start on login', '登录 Windows 后自动启动 WorkDaddy（无控制台窗口）': 'Start WorkDaddy automatically after signing in to Windows (no console window)',
+    '登录后在后台启动，使用无窗口入口，不会出现命令行黑窗。两个客户端可分别设置。': 'Starts in the background at sign-in through a windowless launcher, so no console window appears. Each client can be configured separately.',
+    '已开启开机自启动': 'Startup on login enabled', '已关闭开机自启动': 'Startup on login disabled', '开机自启动设置失败': 'Could not change the startup setting',
+    '已开启，下次登录自动启动': 'On: starts automatically at the next sign-in', '已关闭，需要手动启动': 'Off: start WorkDaddy manually',
+    '启动项路径已变化，请关闭后重新开启': 'The startup entry points to an old path; turn it off and on again', '同名启动项由其他程序占用，未作修改': 'The startup entry name is used by another app; left unchanged',
+    '当前系统不支持开机自启动': 'Startup on login is not supported on this system', '无法读取开机自启动状态': 'Could not read the startup setting',
+    '正在保存…': 'Saving…', '保存失败，请重试': 'Save failed, please retry',
     '登录请求不存在或已过期': 'Login request does not exist or has expired', '登录超时，请重新发起': 'Login timed out, please retry', '未找到该短语': 'Quick phrase not found', '缺少 uid': 'Missing uid', 'uid 格式无效': 'Invalid uid format', '缺少 key': 'Missing key', '非法 key:': 'Invalid key:', '备份中无 accessToken': 'No accessToken in the backup', '缺少企业 ID': 'Missing enterprise ID', '账号备份不存在': 'Account backup not found', '(已加密)': '(encrypted)', '取钥暂不可用': 'Decryption key temporarily unavailable', '未找到 WorkBuddy 可执行文件': 'WorkBuddy executable not found',
     'CDP 未连接': 'CDP not connected', 'CDP 未连接，无法注入组件': 'CDP not connected; injection skipped', 'CDP 未连接，无法自动刷新窗口': 'CDP not connected; window refresh skipped', 'CDP 未连接，无法发送': 'CDP not connected; cannot send',
     '，显示器保持唤醒': ', display stays awake', '，显示器保持唤醒，防锁屏开启': ', display stays awake, screen lock blocked', '，显示器可单独休眠': ', display may sleep on its own', '，已防锁屏': ', screen lock blocked', '，更新完成': ', update complete', '，跳过': ', skipped',
@@ -3215,7 +3226,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       },
       "daily-growth-and-buddy": {
         "name": ["派猫猫旅行"],
-        "description": ["自动选择已拥有的 Buddy，派出旅行并领取旅行礼物。未领养 Buddy 的账号需先在官网同意协议并解锁，此任务会跳过。需要 WorkDaddy 1.0.7 或更新版本。"]
+        "description": ["自动选择已拥有的 Buddy，派出旅行并领取旅行礼物。未领养 Buddy 的账号需先在官网同意协议并解锁，此任务会跳过。需要 WorkDaddy 1.0.9 或更新版本。"]
       },
       "daily-account-checkin": {
         "name": ["循环账号静默签到"],
@@ -12438,8 +12449,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           '<div class="wbs-update-actions">' +
             '<button class="wbs-update-btn" id="wbs-update-btn" type="button">立即更新</button>' +
           '</div>' +
-          '<div class="wbs-update-progress" id="wbs-update-progress" style="display:none" role="status" aria-live="polite"></div>' +
+          '<div class="wbs-update-progress" id="wbs-update-progress" style="display:none" role="status" aria-live="polite">' +
+            '<div class="wbs-update-steps" id="wbs-update-steps"></div>' +
+            '<div class="wbs-update-state" id="wbs-update-state"></div>' +
+            '<div class="wbs-update-detail" id="wbs-update-detail"></div>' +
+          '</div>' +
           '<div class="wbs-update-bar" id="wbs-update-bar" style="display:none;height:6px;border-radius:3px;background:color-mix(in srgb,var(--wb-button-primary-bg,#1f1f1f) 22%,transparent);overflow:hidden;margin-top:8px"><i id="wbs-update-bar-fill" style="display:block;height:100%;width:0;border-radius:3px;background:var(--wb-button-primary-bg,#1f1f1f);transition:width .6s ease"></i></div>' +
+          '<details class="wbs-update-events" id="wbs-update-events" style="display:none"><summary>事件记录</summary><div class="wbs-update-events-list" id="wbs-update-events-list"></div></details>' +
         '</div>' +
         '<div class="wbs-pcard wbs-about-hero">' +
           '<div class="wbs-about-name-row"><span class="wbs-about-brand"><img class="wbs-about-logo" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIGZpbGw9Im5vbmUiPgogIDwhLS0gU3F1YXJlIG1hc3RlciwgYmFzZWQgb24gdGhlIHdlYnNpdGUncyBvcmlnaW5hbCBmbG9hdGluZyByb2JvdC4gLS0+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImJhY2tncm91bmQiIHgxPSIxNjAiIHkxPSIwIiB4Mj0iODkwIiB5Mj0iMTEwMCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjMzQzNjNkIi8+PHN0b3Agb2Zmc2V0PSIuNSIgc3RvcC1jb2xvcj0iIzE3MTgxZCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzA1MDUwNiIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0ic2hlbGwtc2lkZSIgeDE9IjQ5MCIgeTE9IjMxNSIgeDI9Ijg4NSIgeTI9IjkxMCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjZTNlNmRhIi8+PHN0b3Agb2Zmc2V0PSIuNDgiIHN0b3AtY29sb3I9IiNiNWJkYWUiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM4Yjk3ODUiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8cmFkaWFsR3JhZGllbnQgaWQ9InNoZWxsIiBjeD0iMCIgY3k9IjAiIHI9IjEiIGdyYWRpZW50VHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzAxIDM5MSkgcm90YXRlKDQ4KSBzY2FsZSg3NjIgOTA5KSIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjZmZmZWY3Ii8+PHN0b3Agb2Zmc2V0PSIuNDgiIHN0b3AtY29sb3I9IiNlZWVlZTkiLz48c3RvcCBvZmZzZXQ9Ii44MyIgc3RvcC1jb2xvcj0iI2RjZTBkNCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2I3YzBhYyIvPgogICAgPC9yYWRpYWxHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iYW50ZW5uYSIgeDE9IjQ2MSIgeTE9IjE1NyIgeDI9IjUwNiIgeTI9IjMxMiIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjZmZmZWY3Ii8+PHN0b3Agb2Zmc2V0PSIuNiIgc3RvcC1jb2xvcj0iI2VlZWVlOSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2JhYzNiMCIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iZXllcyIgeDE9IjI4MCIgeTE9IjQyMCIgeDI9IjU1OCIgeTI9IjYxMCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjNDY1NDQzIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNjg3MjY3Ii8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJyaW0iIHgxPSIzMTEiIHkxPSIyOTUiIHgyPSI3OTYiIHkyPSI4NzgiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KICAgICAgPHN0b3Agc3RvcC1jb2xvcj0iI2ZmZiIgc3RvcC1vcGFjaXR5PSIuODUiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmZmYiIHN0b3Atb3BhY2l0eT0iLjA0Ii8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPGZpbHRlciBpZD0icm9ib3Qtc2hhZG93IiB4PSItMzAlIiB5PSItMzAlIiB3aWR0aD0iMTcwJSIgaGVpZ2h0PSIxODAlIj4KICAgICAgPGZlRHJvcFNoYWRvdyBkeD0iOCIgZHk9IjI3IiBzdGREZXZpYXRpb249IjIyIiBmbG9vZC1jb2xvcj0iIzI0MzMxZiIgZmxvb2Qtb3BhY2l0eT0iLjI1Ii8+CiAgICA8L2ZpbHRlcj4KICA8L2RlZnM+CiAgPGRlZnM+PGNsaXBQYXRoIGlkPSJhcHAtbWFzayI+PHBhdGggZD0iTTM2MCAwSDY2NEM3OTAgMCA4NTMgMCA5MDEgMjRDOTQ0IDQ2IDk3OCA4MCAxMDAwIDEyM0MxMDI0IDE3MSAxMDI0IDIzNCAxMDI0IDM2MFY2NjRDMTAyNCA3OTAgMTAyNCA4NTMgMTAwMCA5MDFDOTc4IDk0NCA5NDQgOTc4IDkwMSAxMDAwQzg1MyAxMDI0IDc5MCAxMDI0IDY2NCAxMDI0SDM2MEMyMzQgMTAyNCAxNzEgMTAyNCAxMjMgMTAwMEM4MCA5NzggNDYgOTQ0IDI0IDkwMUMwIDg1MyAwIDc5MCAwIDY2NFYzNjBDMCAyMzQgMCAxNzEgMjQgMTIzQzQ2IDgwIDgwIDQ2IDEyMyAyNEMxNzEgMCAyMzQgMCAzNjAgMFoiLz48L2NsaXBQYXRoPjwvZGVmcz4KICA8ZyBjbGlwLXBhdGg9InVybCgjYXBwLW1hc2spIj4KICA8cmVjdCB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0IiBmaWxsPSJ1cmwoI2JhY2tncm91bmQpIi8+CiAgPCEtLSBLZWVwIHRoZSBjb21wYWN0IHJvdW5kZWQtc3F1YXJlIHNoZWxsLCBzaW5nbGUgYW50ZW5uYSwgYW5kIHR3byB1cHJpZ2h0IGV5ZXMuIC0tPgogIDxnIHRyYW5zZm9ybT0icm90YXRlKDggNTEyIDU0MCkiIGZpbHRlcj0idXJsKCNyb2JvdC1zaGFkb3cpIj4KICAgIDxyZWN0IHg9IjQ0OCIgeT0iMjAxIiB3aWR0aD0iNDciIGhlaWdodD0iMTI0IiByeD0iMjMuNSIgZmlsbD0idXJsKCNhbnRlbm5hKSIvPgogICAgPGNpcmNsZSBjeD0iNDcxLjUiIGN5PSIxODgiIHI9IjQyIiBmaWxsPSJ1cmwoI2FudGVubmEpIi8+CiAgICA8cmVjdCB4PSIxNTUiIHk9IjMxNCIgd2lkdGg9IjcyNSIgaGVpZ2h0PSI2MDQiIHJ4PSIxNTUiIGZpbGw9InVybCgjc2hlbGwtc2lkZSkiLz4KICAgIDxyZWN0IHg9IjExNiIgeT0iMjkyIiB3aWR0aD0iNzIwIiBoZWlnaHQ9IjYwNCIgcng9IjE1NCIgZmlsbD0idXJsKCNzaGVsbCkiLz4KICAgIDxyZWN0IHg9IjEyMCIgeT0iMjk2IiB3aWR0aD0iNzEyIiBoZWlnaHQ9IjU5NiIgcng9IjE1MCIgc3Ryb2tlPSJ1cmwoI3JpbSkiIHN0cm9rZS13aWR0aD0iOCIvPgogICAgPCEtLSBTaGlmdCB0aGUgb3JpZ2luYWwgZXllcyB1cCBhbmQgbGVmdCBpbnN0ZWFkIG9mIGNoYW5naW5nIHRoZSBjaGFyYWN0ZXIuIC0tPgogICAgPHJlY3QgeD0iMjU5IiB5PSI0MzAiIHdpZHRoPSI5OSIgaGVpZ2h0PSIxNTgiIHJ4PSI0OS41IiBmaWxsPSIjZmZmIiBmaWxsLW9wYWNpdHk9Ii42Ii8+CiAgICA8cmVjdCB4PSIyNTkiIHk9IjQyNSIgd2lkdGg9Ijk5IiBoZWlnaHQ9IjE1OCIgcng9IjQ5LjUiIGZpbGw9InVybCgjZXllcykiLz4KICAgIDxyZWN0IHg9IjQ2OSIgeT0iNDMwIiB3aWR0aD0iMTA4IiBoZWlnaHQ9IjE2MiIgcng9IjU0IiBmaWxsPSIjZmZmIiBmaWxsLW9wYWNpdHk9Ii42Ii8+CiAgICA8cmVjdCB4PSI0NjkiIHk9IjQyNSIgd2lkdGg9IjEwOCIgaGVpZ2h0PSIxNjIiIHJ4PSI1NCIgZmlsbD0idXJsKCNleWVzKSIvPgogIDwvZz4KICA8L2c+Cjwvc3ZnPgo=" alt="" width="32" height="32"><span class="wbs-about-name" id="wbs-about-name">' + WBS_BRAND + '</span></span><span class="wbs-about-ver" id="wbs-about-ver">' + esc('') + '</span></div>' +
@@ -12488,6 +12504,14 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
             '<div class="wbs-pcard-sub" id="wbs-client-temp-status" role="status" aria-live="polite">点击统计查看占用</div>' +
             '<div class="wbs-client-temp-actions"><button type="button" class="wbs-modal-btn" id="wbs-client-temp-scan">统计占用</button>' +
               '<button type="button" class="wbs-modal-btn" id="wbs-client-temp-clean" disabled>下次启动清理</button></div>' +
+          '</div>' : '') +
+        (WBS_PLATFORM === 'win32' ?
+          '<div class="wbs-pcard wbs-settings-card wbs-autostart-card" id="wbs-autostart-card">' +
+            '<div class="wbs-settings-row"><span class="wbs-pcard-title">开机自动启动</span>' +
+              '<label class="wbs-switch wbs-telemetry-switch" title="登录 Windows 后自动启动 WorkDaddy（无控制台窗口）"><input type="checkbox" id="wbs-autostart-switch" aria-label="开机自动启动"><span class="wbs-switch-slider"></span></label>' +
+            '</div>' +
+            '<div class="wbs-pcard-sub">登录后在后台启动，使用无窗口入口，不会出现命令行黑窗。两个客户端可分别设置。</div>' +
+            '<div class="wbs-telemetry-status" id="wbs-autostart-status" role="status" aria-live="polite">正在读取设置…</div>' +
           '</div>' : '') +
         '<div class="wbs-pcard wbs-telemetry-card" id="wbs-telemetry-card">' +
           '<div class="wbs-telemetry-head">' +
@@ -12551,6 +12575,48 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           toast(wbsTranslateString('下载链接已复制，可直接分享', WBS_LANGUAGE), false, root, 'success');
         }).catch(function () {
           toast(wbsTranslateString('复制失败，请重试', WBS_LANGUAGE), true, root);
+        });
+      });
+    }
+    // 开机自启动：与安装器复选框写同一个 HKCU Run 值；状态以系统注册表为准，读失败时禁用开关。
+    var autostartSwitch = aboutPane.querySelector('#wbs-autostart-switch');
+    var autostartStatus = aboutPane.querySelector('#wbs-autostart-status');
+    if (autostartSwitch) {
+      autostartSwitch.disabled = true;
+      api('/api/autostart').then(function (d) {
+        if (!d || !d.ok) return;
+        autostartSwitch.disabled = !d.supported || !!d.foreign || !!d.error;
+        autostartSwitch.checked = !!d.enabled;
+        if (autostartStatus) {
+          var msg = d.error ? d.error
+            : (d.foreign ? '同名启动项由其他程序占用，未作修改'
+              : (!d.supported ? '当前系统不支持开机自启动'
+                : (d.enabled ? (d.valid ? '已开启，下次登录自动启动' : '启动项路径已变化，请关闭后重新开启')
+                  : '已关闭，需要手动启动')));
+          autostartStatus.textContent = wbsTranslateString(msg, WBS_LANGUAGE);
+        }
+      }).catch(function () {
+        autostartSwitch.disabled = true;
+        if (autostartStatus) autostartStatus.textContent = wbsTranslateString('无法读取开机自启动状态', WBS_LANGUAGE);
+      });
+      autostartSwitch.addEventListener('change', function () {
+        var want = autostartSwitch.checked;
+        autostartSwitch.disabled = true;
+        if (autostartStatus) autostartStatus.textContent = wbsTranslateString('正在保存…', WBS_LANGUAGE);
+        api('/api/autostart', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: want })
+        }).then(function (d) {
+          autostartSwitch.checked = !!d.enabled;
+          if (autostartStatus) autostartStatus.textContent = wbsTranslateString(d.enabled ? '已开启，下次登录自动启动' : '已关闭，需要手动启动', WBS_LANGUAGE);
+          toast(wbsTranslateString(d.enabled ? '已开启开机自启动' : '已关闭开机自启动', WBS_LANGUAGE), false, root, 'success');
+        }, function (e) {
+          autostartSwitch.checked = !want;
+          if (autostartStatus) autostartStatus.textContent = wbsTranslateString((e && e.message) || '保存失败，请重试', WBS_LANGUAGE);
+          toast(wbsTranslateString('开机自启动设置失败', WBS_LANGUAGE), true, root);
+        }).then(function () {
+          autostartSwitch.disabled = false;
         });
       });
     }
@@ -12750,13 +12816,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         var tab = root.querySelector('.wbs-tab[data-tab="about"]');
         var card = aboutPane.querySelector('#wbs-update-card');
         if (tab) tab.classList.remove('wbs-tab-dot');
-        if (card) card.style.display = 'none';
+        if (card && card.dataset.busy !== '1') card.style.display = 'none';
         if (!d || !d.hasUpdate) {
           if (manual) toast(wbsTranslateString('已是最新版本', WBS_LANGUAGE), false, root, 'success');
           return d;
         }
         if (tab) tab.classList.add('wbs-tab-dot');
-        if (!card) return d;
+        if (!card || card.dataset.busy === '1') return d;
         card.style.display = '';
         var title = aboutPane.querySelector('#wbs-update-title');
         if (title) title.textContent = wbsTranslateString('发现新版本', WBS_LANGUAGE) + ' v' + d.latest;
@@ -12783,24 +12849,61 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       });
     }
 
-    function updateLogTimestamp() {
-      var d = new Date();
-      var pad = function (n) { return String(n).padStart(2, '0'); };
-      return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    // 更新状态以服务端 update-journal 为准：四阶段条 + 单行状态 + 折叠事件。
+    // 进度只来自真实字节数，不再按经过时间编造百分比，也不再每秒刷时间戳日志墙。
+    var UPDATE_STEPS = [
+      { label: '检查' }, { label: '下载' }, { label: '安装' }, { label: '完成' },
+    ];
+    function updateStepIndex(phase) {
+      if (phase === 'downloading' || phase === 'verifying') return 1;
+      if (phase === 'staged' || phase === 'applying' || phase === 'boot') return 2;
+      if (phase === 'done') return 3;
+      return 0;
     }
-    function appendUpdateLog(prog, message) {
-      if (!prog || !message) return;
-      var text = String(message);
-      if (prog._wbsLastLog === text) return;
-      prog._wbsLastLog = text;
+    function renderUpdateSteps(prog, phase, failed) {
+      var box = prog ? prog.querySelector('#wbs-update-steps') : null;
+      if (!box) return;
+      var active = updateStepIndex(phase);
+      box.innerHTML = UPDATE_STEPS.map(function (step, i) {
+        var cls = 'wbs-update-step';
+        if (phase === 'done' || i < active) cls += ' is-done';
+        else if (i === active) cls += failed ? ' is-failed' : ' is-active';
+        return '<span class="' + cls + '"><i></i>' + wbsTranslateString(step.label, WBS_LANGUAGE) + '</span>';
+      }).join('');
+    }
+    function setUpdateUi(prog, card, opts) {
+      if (!prog) return;
       prog.style.display = '';
+      prog.classList.remove('wbs-update-failed', 'wbs-update-done');
+      if (opts.terminal === 'failed') prog.classList.add('wbs-update-failed');
+      if (opts.terminal === 'done') prog.classList.add('wbs-update-done');
+      renderUpdateSteps(prog, opts.phase || '', opts.terminal === 'failed');
+      var state = prog.querySelector('#wbs-update-state');
+      if (state) state.textContent = opts.state || '';
+      var detail = prog.querySelector('#wbs-update-detail');
+      if (detail) detail.textContent = opts.detail || '';
+      var bar = card ? card.querySelector('#wbs-update-bar') : null;
+      var fill = bar ? bar.querySelector('#wbs-update-bar-fill') : null;
+      if (bar) bar.style.display = opts.showBar === false ? 'none' : '';
+      if (fill && typeof opts.pct === 'number') fill.style.width = Math.max(0, Math.min(100, opts.pct)) + '%';
+      if (fill) fill.style.background = opts.terminal === 'failed' ? '#e24b4a' : (opts.terminal === 'done' ? '#2ea060' : '');
+    }
+    function appendUpdateEvent(message) {
+      var details = aboutPane ? aboutPane.querySelector('#wbs-update-events') : null;
+      var list = details ? details.querySelector('#wbs-update-events-list') : null;
+      if (!details || !list || !message) return;
+      var text = String(message);
+      if (list._wbsLastEvent === text) return;
+      list._wbsLastEvent = text;
+      details.style.display = '';
       var line = document.createElement('div');
       line.className = 'wbs-update-log-line';
-      line.textContent = updateLogTimestamp() + ' ' + text;
-      prog.appendChild(line);
-      while (prog.childNodes.length > 80) prog.removeChild(prog.firstChild);
-      prog.scrollTop = prog.scrollHeight;
+      line.textContent = text;
+      list.appendChild(line);
+      while (list.childNodes.length > 30) list.removeChild(list.firstChild);
+      list.scrollTop = list.scrollHeight;
     }
+    function appendUpdateLog(prog, message) { return appendUpdateEvent(message); }
     function formatDownloadRate(rate) {
       var n = Number(rate) || 0;
       if (n < 1024) return Math.round(n) + ' B/s';
@@ -12848,130 +12951,172 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       var card = aboutPane.querySelector('#wbs-update-card');
       if (!btn || !card) return;
       btn.disabled = true;
-      btn.textContent = '下载中…';
-      if (prog) { prog.innerHTML = ''; prog._wbsLastLog = ''; appendUpdateLog(prog, '正在准备更新…'); }
+      btn.textContent = wbsTranslateString('下载中…', WBS_LANGUAGE);
+      card.dataset.busy = '1';
+      var events = aboutPane.querySelector('#wbs-update-events');
+      if (events) {
+        events.style.display = '';
+        var eventsList = events.querySelector('#wbs-update-events-list');
+        if (eventsList) { eventsList.innerHTML = ''; eventsList._wbsLastEvent = ''; }
+      }
+      setUpdateUi(prog, card, {
+        phase: 'downloading',
+        state: wbsTranslateString('正在准备更新…', WBS_LANGUAGE),
+        showBar: true,
+        pct: 0,
+      });
       api('/api/update-download', { method: 'POST' }).then(function (d) {
         if (!d.ok) throw new Error(d.error || '下载失败');
         return pollUpdateProgress(prog, btn, card);
       }).catch(function (e) {
-        if (btn) { btn.disabled = false; btn.textContent = '重试更新'; }
-        var failure = formatUpdateFailure(e, '更新失败');
-        if (prog) appendUpdateLog(prog, failure);
-        try { toast(failure, true, root); } catch (_) {}
+        // pollUpdateProgress 已渲染过终态时不要重复覆盖
+        if (prog && prog.classList.contains('wbs-update-failed')) return;
+        setUpdateUi(prog, card, {
+          phase: 'failed', terminal: 'failed',
+          state: wbsTranslateString('更新失败', WBS_LANGUAGE),
+          detail: formatUpdateFailure(e, '更新失败'), showBar: false,
+        });
+        if (btn) { btn.disabled = false; btn.textContent = wbsTranslateString('重试更新', WBS_LANGUAGE); }
+        delete card.dataset.busy;
+        try { toast(formatUpdateFailure(e, '更新失败'), true, root); } catch (_) {}
       });
     }
 
-    // 轮询 /api/update-status 直到下载完成 → 触发 apply → daemon 自我退出进入「重启等待」。
-    // 重启期间 /api/update-status 会连接失败（daemon 已退出换文件）——这属于"正常重启"而非失败，
-    // 继续重试直到新 daemon 起来并报告新版本号，才算完成。全程用分阶段文案反馈，不再一句「即将重启」了事。
-    // 重启等待阶段的分阶段预估进度（替换/启动真实耗时不透明，按安装向导惯例分步推进，
-    // 让用户看到进度而非一句「30~60 秒」干等；新 daemon 真正就绪后以实际版本收尾）
-    var REBOOT_STEPS = [
-      { t: 0,     pct: 12, text: '停止旧服务…' },
-      { t: 3000,  pct: 30, text: '写入新文件…' },
-      { t: 9000,  pct: 55, text: '启动新版本…' },
-      { t: 16000, pct: 80, text: '连接新服务…' },
-      { t: 26000, pct: 95, text: '即将完成…' },
-    ];
+    // 轮询 /api/update-status：以服务端 update-journal 的 phase 为唯一事实来源。
+    // daemon 应用更新时会退出，连接断开属于预期；新 daemon 起来后 journal 已结算，
+    // 面板直接读终态，不再靠「版本号变了」猜结果，也不编造重启进度。
     function pollUpdateProgress(prog, btn, card) {
       return new Promise(function (resolve, reject) {
         var rounds = 0;
-        var rebooting = false;
-        var rebootElapsed = 0;
+        var waiting = false;
+        var waitElapsed = 0;
         var applyStarted = false;
-        var lastStatus = null;
-        var bar = card ? card.querySelector('#wbs-update-bar') : null;
-        var barFill = bar ? bar.querySelector('#wbs-update-bar-fill') : null;
-        function renderRebootUi() {
-          var text = '正在重启…';
-          var pct = 95;
-          for (var i = 0; i < REBOOT_STEPS.length; i++) {
-            if (rebootElapsed >= REBOOT_STEPS[i].t) { text = REBOOT_STEPS[i].text; pct = REBOOT_STEPS[i].pct; }
+        var targetVersion = null;
+        var finished = false;
+        function finish(ok, title, detail, phase) {
+          if (finished) return;
+          finished = true;
+          clearInterval(timer);
+          if (card) delete card.dataset.busy;
+          setUpdateUi(prog, card, {
+            phase: phase || (ok ? 'done' : 'failed'),
+            terminal: ok ? 'done' : 'failed',
+            state: title,
+            detail: detail || '',
+            showBar: true,
+            pct: ok ? 100 : 0,
+          });
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = ok ? wbsTranslateString('已完成', WBS_LANGUAGE) : wbsTranslateString('重试更新', WBS_LANGUAGE);
           }
-          if (rebootElapsed > 45000) { text = '启动较慢，请稍候…'; pct = 99; }
-          appendUpdateLog(prog, text);
-          if (bar) bar.style.display = '';
-          if (barFill) barFill.style.width = pct + '%';
+          appendUpdateEvent(title + (detail ? '：' + detail : ''));
+          if (ok) resolve(true);
+          else reject(new Error(title + (detail ? '：' + detail : '')));
+        }
+        function enterWait() {
+          if (waiting || finished) return;
+          waiting = true;
+          waitElapsed = 0;
+          appendUpdateEvent(wbsTranslateString('更新服务已断开，等待新版本启动…', WBS_LANGUAGE));
+          setUpdateUi(prog, card, {
+            phase: 'applying',
+            state: wbsTranslateString('正在应用更新并重启…', WBS_LANGUAGE),
+            detail: wbsTranslateString('替换文件期间服务会短暂断开', WBS_LANGUAGE),
+            showBar: false,
+          });
+          if (btn) btn.textContent = wbsTranslateString('安装中…', WBS_LANGUAGE);
+        }
+        function fireApply() {
+          if (waiting || finished || applyStarted) return;
+          applyStarted = true;
+          api('/api/update-apply', { method: 'POST' }).then(function (r) {
+            if (r && r.ok) enterWait();
+            else finish(false, wbsTranslateString('安装失败', WBS_LANGUAGE), formatUpdateFailure(r, '安装失败'), 'applying');
+          }).catch(function (e2) {
+            var msg = String((e2 && e2.message) || e2);
+            if (/ECONNREFUSED|Failed to fetch|NetworkError|load failed/i.test(msg)) enterWait();
+            else finish(false, wbsTranslateString('安装失败', WBS_LANGUAGE), formatUpdateFailure(e2, '安装失败'), 'applying');
+          });
         }
         var timer = setInterval(function () {
+          if (finished) return;
           rounds++;
           api('/api/update-status').then(function (s) {
-            if (!prog) return;
+            if (finished || !prog) return;
             if (!s) throw new Error('status-empty');
-            lastStatus = s;
-            if (rebooting) {
-              if (rebootElapsed > 120000) {
-                clearInterval(timer);
-                var timeoutError = new Error('新版本服务在 120 秒内未恢复');
-                timeoutError.payload = lastStatus || {};
-                reject(timeoutError);
-                return;
-              }
-              // 重启等待阶段：新 daemon 已就绪且有版本 → 完成
-              var newVer = s.version;
-              if (newVer && (!WBS_VERSION || WBS_VERSION.indexOf('__WBS_') === 0 || newVer !== WBS_VERSION)) {
-                clearInterval(timer);
-                if (bar) bar.style.display = '';
-                if (barFill) barFill.style.width = '100%';
-                appendUpdateLog(prog, '已升级到 v' + newVer + '，更新完成');
-                if (btn) btn.textContent = '已完成';
-                resolve(true);
+            var journal = s.journal || null;
+            var phase = journal && journal.phase
+              ? journal.phase
+              : (s.status === 'downloading' ? 'downloading' : s.status === 'verifying' ? 'verifying' : s.status === 'installing' ? 'applying' : 'check');
+            if (journal && journal.targetVersion) targetVersion = journal.targetVersion;
+            if (phase === 'done') {
+              if (!targetVersion || s.version === targetVersion) {
+                finish(true, wbsTranslateString('已升级到 v', WBS_LANGUAGE) + (s.version || targetVersion || ''), '', 'done');
               } else {
-                rebootElapsed += 1000;
-                renderRebootUi();
+                finish(false, wbsTranslateString('更新未完成', WBS_LANGUAGE), wbsTranslateString('服务版本与目标版本不一致', WBS_LANGUAGE), phase);
               }
               return;
             }
-            var st = s.status;
-            if (st === 'downloading' || st === 'verifying') {
-              var transfer = '';
-              if (st === 'downloading') {
-                transfer = formatDownloadTransfer(s);
+            if (phase === 'failed' || phase === 'rolled-back') {
+              finish(false, wbsTranslateString('更新失败', WBS_LANGUAGE), (journal && journal.error) || s.error || '', phase);
+              return;
+            }
+            if (waiting) {
+              waitElapsed += 1000;
+              if (waitElapsed > 90000) {
+                finish(false, wbsTranslateString('更新未完成', WBS_LANGUAGE), wbsTranslateString('新版本服务在 90 秒内未恢复，请展开事件记录排查', WBS_LANGUAGE), phase);
               }
-              appendUpdateLog(prog, (s.message || '正在下载…') + (s.progress ? ' ' + s.progress + '%' : '') + transfer);
-            } else if (st === 'installing') {
-              // 一键静默更新：各平台下载校验完成后都自动触发安装，无需用户再点。
-              appendUpdateLog(prog, '正在后台安装新版本，即将自动重启…');
-              if (btn) btn.textContent = '安装中…';
+              return;
+            }
+            if (s.status === 'error') {
+              finish(false, wbsTranslateString('更新失败', WBS_LANGUAGE), s.error || s.message || '', phase);
+              return;
+            }
+            if (phase === 'downloading' || s.status === 'downloading') {
+              var pct = Number(s.progress) || 0;
+              var transfer = formatDownloadTransfer(s);
+              setUpdateUi(prog, card, {
+                phase: 'downloading',
+                state: (s.message || wbsTranslateString('正在下载安装包…', WBS_LANGUAGE)) + (pct ? ' ' + pct + '%' : ''),
+                detail: transfer,
+                showBar: true,
+                pct: pct,
+              });
+              if (btn) btn.textContent = wbsTranslateString('下载中…', WBS_LANGUAGE);
+            } else if (phase === 'verifying' || s.status === 'verifying') {
+              setUpdateUi(prog, card, {
+                phase: 'verifying',
+                state: wbsTranslateString('正在校验安装包…', WBS_LANGUAGE),
+                showBar: false,
+              });
+            } else if (phase === 'boot') {
+              // 新 daemon 已起但安装脚本还没写终态：保持等待，不再重复发起 apply。
+              enterWait();
+            } else if (phase === 'staged' || phase === 'applying' || s.status === 'installing' || (s.status === 'idle' && s.downloaded)) {
+              setUpdateUi(prog, card, {
+                phase: 'staged',
+                state: wbsTranslateString('安装包已就绪，正在准备安装…', WBS_LANGUAGE),
+                showBar: true,
+                pct: 100,
+              });
               fireApply();
-            } else if (st === 'error') {
-              clearInterval(timer);
-              var statusError = new Error(formatUpdateFailure(s, '更新出错'));
-              statusError.payload = s;
-              reject(statusError);
-            } else if (st === 'idle' && s.downloaded) {
-              appendUpdateLog(prog, '下载完成，准备后台安装…');
-              fireApply();
-            } else if (st === 'idle' && s.hasUpdate) {
-              appendUpdateLog(prog, s.message || '发现新版本，准备更新…');
             }
           }).catch(function (e) {
-            // 连接断开（daemon 已退出替换文件）= 正在重启；稍等片刻再进入等待态
-            if (!rebooting && rounds > 2) { appendUpdateLog(prog, '更新服务正在重启…'); enterRebootWait(); return; }
-            if (rebooting) { rebootElapsed += 1000; renderRebootUi(); return; }
-            clearInterval(timer); reject(new Error(formatUpdateFailure(e, '更新失败')));
+            if (finished) return;
+            if (!waiting) {
+              if (rounds <= 2 && !applyStarted) {
+                finish(false, wbsTranslateString('更新失败', WBS_LANGUAGE), String((e && e.message) || e), 'check');
+                return;
+              }
+              enterWait();
+              return;
+            }
+            waitElapsed += 1000;
+            if (waitElapsed > 90000) {
+              finish(false, wbsTranslateString('更新未完成', WBS_LANGUAGE), wbsTranslateString('新版本服务在 90 秒内未恢复，请展开事件记录排查', WBS_LANGUAGE), 'applying');
+            }
           });
-
-          function fireApply() {
-            if (rebooting || applyStarted) return;
-            applyStarted = true;
-            api('/api/update-apply', { method: 'POST' }).then(function (r) {
-              if (r && r.ok) { enterRebootWait(); }
-              else { clearInterval(timer); reject(new Error(formatUpdateFailure(r, '安装失败'))); }
-            }).catch(function (e2) {
-              var msg = String((e2 && e2.message) || e2);
-              if (/ECONNREFUSED|Failed to fetch|NetworkError|load failed/i.test(msg)) { enterRebootWait(); }
-              else { clearInterval(timer); reject(new Error(formatUpdateFailure(e2, '安装失败'))); }
-            });
-          }
-
-          function enterRebootWait() {
-            if (rebooting) return;
-            rebooting = true;
-            rebootElapsed = 0;
-            renderRebootUi();
-            if (btn) btn.textContent = '重启中…';
-          }
         }, 1000);
       });
     }
@@ -20388,7 +20533,21 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     '.wbs-update-btn{font-size:12px;font-weight:600;color:var(--wb-button-primary-fg,#fff);background:var(--wb-button-primary-bg,#1f1f1f);border:none;padding:6px 10px;border-radius:8px;cursor:pointer;transition:opacity .15s;flex:0 0 112px;min-width:112px;box-sizing:border-box;white-space:nowrap}',
     '.wbs-update-btn:hover{opacity:.85}',
     '.wbs-update-btn:disabled{opacity:.5;cursor:default}',
-    '.wbs-update-progress{display:block;box-sizing:border-box;margin-top:8px;max-height:126px;overflow-y:auto;padding:7px 8px;border:1px solid rgba(226,75,74,.2);border-radius:8px;background:rgba(226,75,74,.045);font-size:10.5px;color:var(--wb-icon-tertiary,#888);line-height:1.5;overflow-wrap:anywhere;scrollbar-width:thin}',
+    '.wbs-update-progress{display:block;box-sizing:border-box;margin-top:10px;padding:8px 10px;border:1px solid var(--wb-border,rgba(128,128,128,.18));border-radius:8px;background:var(--wb-surface-2,rgba(128,128,128,.05));font-size:11px;line-height:1.5;overflow-wrap:anywhere}',
+    '.wbs-update-progress.wbs-update-failed{border-color:rgba(226,75,74,.45);background:rgba(226,75,74,.07)}',
+    '.wbs-update-progress.wbs-update-done{border-color:rgba(46,160,96,.4);background:rgba(46,160,96,.06)}',
+    '.wbs-update-steps{display:flex;gap:6px;margin-bottom:6px}',
+    '.wbs-update-step{flex:1;display:flex;align-items:center;gap:4px;font-size:10px;color:var(--wb-icon-tertiary,#999)}',
+    '.wbs-update-step i{width:6px;height:6px;border-radius:50%;background:var(--wb-icon-tertiary,#bbb);flex:none}',
+    '.wbs-update-step.is-active{color:var(--wb-text-primary,#333);font-weight:600}',
+    '.wbs-update-step.is-active i{background:var(--wb-button-primary-bg,#1f1f1f)}',
+    '.wbs-update-step.is-done i{background:#2ea060}',
+    '.wbs-update-step.is-failed i{background:#e24b4a}',
+    '.wbs-update-state{font-size:11.5px;color:var(--wb-text-primary,#333)}',
+    '.wbs-update-detail{font-size:10.5px;color:var(--wb-icon-tertiary,#888);margin-top:2px;overflow-wrap:anywhere}',
+    '.wbs-update-events{margin-top:6px;font-size:10.5px;color:var(--wb-icon-tertiary,#888)}',
+    '.wbs-update-events summary{cursor:pointer;list-style:none;opacity:.8}',
+    '.wbs-update-events-list{max-height:110px;overflow-y:auto;margin-top:4px;line-height:1.5}',
     '.wbs-update-log-line{white-space:normal;word-break:break-word;padding:1px 0}',
     '.wbs-wallpaper-mode{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 0;font-size:12px;color:var(--wb-color-text-primary)}',
     '.wbs-wallpaper-mode label{display:flex;align-items:center;gap:5px;cursor:pointer}.wbs-wallpaper-mode input{margin:0;accent-color:var(--wb-color-text-primary)}',

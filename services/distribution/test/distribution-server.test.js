@@ -168,7 +168,7 @@ test('插件包只能由项目方发布，公开目录默认保持停用', async
     await fsp.rm(root, { recursive: true, force: true });
   });
 
-  const packageBytes = await fsp.readFile(path.join(__dirname, '../../examples/automation-packages/account-summary.workdaddy.json'));
+  const packageBytes = await fsp.readFile(path.join(__dirname, '../../../examples/automation-packages/account-summary.workdaddy.json'));
   let result = await call(baseUrl, '/api/v1/admin/plugins/validate', {
     method: 'POST',
     headers: { ...auth(), 'Content-Type': 'application/json' },

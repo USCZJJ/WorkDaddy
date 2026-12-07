@@ -1,0 +1,36 @@
+name: Governance (structure & contracts)
+
+# P3：把 AGENTS.md / ADR 里的硬规则变成 CI 红线。
+# 只做静态治理与契约/后端回归，不构建安装包、不发布、不部署。
+on:
+  push:
+    branches:
+      - main
+      - 'codex/**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  governance:
+    name: Verify repository rules
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 规范红线（依赖方向 / 版本 / 目录 / 换行 / 规范入口）
+        run: node tools/verify-governance.js
+
+      - name: 契约同步与反向依赖
+        run: node --test test/contracts-sync.test.js
+
+      - name: 后端回归
+        run: node --test services/distribution/test/*.test.js

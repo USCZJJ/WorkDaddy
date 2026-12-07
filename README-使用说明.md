@@ -1,8 +1,8 @@
-# WorkDaddy 1.0.7（基于官方 1.2.23）成长计划一键完成版
+# WorkDaddy 1.0.11（基于官方 1.2.23）成长计划一键完成版
 
 > 这是基于 WorkDaddy 上游代码制作的**社区修改版**，不是 WorkBuddy 官方产品，也不是 WorkDaddy 官方团队发布的版本。请先阅读下方的风险、授权和分发说明。
 >
-> **版本说明**：本版版本号为 `1.0.7`，与官方版本线独立编号；代码基线对应官方 `1.2.23`，该基线号仅供任务兼容性判断，不在界面显示。
+> **版本说明**：本版版本号为 `1.0.11`，与官方版本线独立编号；代码基线对应官方 `1.2.23`，该基线号仅供任务兼容性判断，不在界面显示。
 
 本版本解决的问题是：在 WorkBuddy 国内的「成长计划」里，把可自动完成的任务一次性刷新、接取、执行、确认服务端进度并领取奖励。默认支持当前账号和全部已保存账号。
 
@@ -25,8 +25,8 @@
 ### 2.1 Setup 安装版
 
 1. 先退出正在运行的 WorkDaddy 旧版本。
-2. 运行 `WorkDaddy-Setup-1.0.7.exe`。
-3. 安装向导识别 WorkBuddy 主程序；如果是企业版或自定义安装路径，选择实际的 `WorkBuddy.exe`。
+2. 运行 `WorkDaddy-Setup-1.0.11.exe`。
+3. 安装向导识别 WorkBuddy 主程序；如果是企业版或自定义安装路径，选择实际的 `WorkBuddy.exe`；「启动选项」里可按需勾选开机自启动（见 2.3）。
 4. 安装完成后启动 WorkDaddy。
 5. 打开 WorkBuddy 桌面端，确认 WorkBuddy 已经进入登录后的主界面。
 6. 在 WorkBuddy 右下角找到 WorkDaddy 的机器人按钮，打开「成长计划」。
@@ -34,13 +34,21 @@
 ### 2.2 Portable 便携版
 
 1. 先退出旧的 WorkDaddy/WorkDaddyLauncher 进程。
-2. 解压 `WorkDaddy-Portable-1.0.7.zip` 到一个固定目录。
+2. 解压 `WorkDaddy-Portable-1.0.11.zip` 到一个固定目录。
 3. 双击解压目录顶层的 `Start-WorkDaddy.cmd`。
 4. 打开 WorkBuddy 桌面端。
 5. 在 WorkBuddy 右下角打开 WorkDaddy 面板。
 6. 需要停止 WorkDaddy 时运行同目录的 `Stop-WorkDaddy.cmd`。
 
 便携包不会把账号备份放进 ZIP；运行数据仍在当前用户的 `%APPDATA%\WorkDaddy`。同一个 WorkBuddy 配置不要同时运行安装版和便携版。
+
+### 2.3 开机自启动（1.0.8 新增）
+
+- **安装版**：安装向导「启动选项」里可勾选「登录 Windows 时自动启动 WorkDaddy」，默认不勾选；静默升级沿用上次选择，不会擅自开启或关闭。
+- **便携版 / 脚本安装**：在「关于」页用「开机自动启动」开关随时开合；也可执行 `install-win.ps1 -AutoStart` 显式开启。
+- 自启动走 `wscript.exe` + `launcher-hidden.vbs` 无窗口入口，**不会出现命令行黑窗**，全程用户态、不弹 UAC。
+- 两个客户端（WorkDaddy / WorkDaddy AI）各自独立设置；卸载时只清理自己创建的启动项，不影响另一个客户端或同名但属于其他程序的值。
+- 唯一事实来源是 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 下以产品名命名的字符串值，安装器、面板开关、卸载脚本读写同一个值。若启动项指向的安装目录已变化，关于页会提示「关闭后重新开启」。
 
 ## 3. 一键完成成长计划
 

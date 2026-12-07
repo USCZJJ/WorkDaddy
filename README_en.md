@@ -137,7 +137,7 @@ Ubuntu / Debian packages are available for `amd64` and `arm64`, with a matching 
 2. Install it from your download directory, for example:
 
    ```bash
-   sudo apt install ./CodeDaddy-CN_1.0.7_amd64.deb
+   sudo apt install ./CodeDaddy-CN_1.0.11_amd64.deb
    ```
 
 3. Launch the matching brand from the application menu and follow the instructions to enable CDP. For CodeBuddy, open its Electron agent window.
@@ -182,9 +182,9 @@ WBSWITCH_PROFILE=codebuddy-intl bash scripts/relaunch-with-cdp.sh
 The release scripts build four DMGs for macOS, four DEBs per architecture for Linux, and a Setup.exe plus a Portable ZIP per client for Windows. Available downloads depend on the assets attached to each [Release](../../releases).
 
 ```bash
-WORKDADDY_BUILD_VERSION=1.0.7 bash scripts/build-mac-dmg.sh
-WORKDADDY_BUILD_VERSION=1.0.7 WORKDADDY_BUILD_ARCH=amd64 bash scripts/build-linux-deb.sh
-WORKDADDY_BUILD_VERSION=1.0.7 WORKDADDY_BUILD_ARCH=arm64 bash scripts/build-linux-deb.sh
+WORKDADDY_BUILD_VERSION=1.0.11 bash scripts/build-mac-dmg.sh
+WORKDADDY_BUILD_VERSION=1.0.11 WORKDADDY_BUILD_ARCH=amd64 bash scripts/build-linux-deb.sh
+WORKDADDY_BUILD_VERSION=1.0.11 WORKDADDY_BUILD_ARCH=arm64 bash scripts/build-linux-deb.sh
 ```
 
 For macOS, use `WORKDADDY_BUILD_PROFILE` with any profile from the table above to build a single client. Windows Portable ZIPs are usable release downloads; `*-win64.zip` files are temporary installer build inputs.

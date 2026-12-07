@@ -1,0 +1,230 @@
+#!/usr/bin/env node
+/**
+ * WorkDaddy 规范可执行校验（P3）
+ *
+ * 把 AGENTS.md / ADR 里的硬规则变成 CI 能阻断的红线。
+ * 默认纯静态、不联网；加 --release <version> 才会向更新中心比对 latestVersion。
+ *
+ *   node tools/verify-governance.js
+ *   node tools/verify-governance.js --release 1.0.11
+ *
+ * 退出码：0 全部通过；1 有红线被破坏。
+ */
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.resolve(__dirname, '..');
+const results = [];
+
+function check(name, fn) {
+  try {
+    const detail = fn();
+    results.push({ ok: true, name, detail: detail || '' });
+  } catch (err) {
+    results.push({ ok: false, name, detail: String(err && err.message || err) });
+  }
+}
+
+function fail(msg) { throw new Error(msg); }
+function read(rel) { return fs.readFileSync(path.join(ROOT, rel), 'utf8'); }
+function readBuf(rel) { return fs.readFileSync(path.join(ROOT, rel)); }
+function exists(rel) { return fs.existsSync(path.join(ROOT, rel)); }
+
+function walk(dir, out = []) {
+  const abs = path.join(ROOT, dir);
+  if (!fs.existsSync(abs)) return out;
+  for (const entry of fs.readdirSync(abs, { withFileTypes: true })) {
+    if (['.git', 'node_modules', 'runtime', 'release', '.tmp', '_archive'].includes(entry.name)) continue;
+    const rel = path.posix.join(dir, entry.name);
+    if (entry.isDirectory()) walk(rel, out);
+    else out.push(rel);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- 1. 依赖方向
+check('服务端不得反向依赖客户端 scripts/', () => {
+  const hits = [];
+  for (const rel of walk('services').filter((f) => f.endsWith('.js'))) {
+    const text = read(rel);
+    if (/\.\.\/\.\.\/scripts|require\(\s*['"][^'"]*scripts\//.test(text)) hits.push(rel);
+  }
+  if (hits.length) fail('发现反向引用：' + hits.join(', '));
+  return 'services/ 下无 scripts/ 引用';
+});
+
+check('客户端不得依赖服务端实现', () => {
+  const hits = [];
+  for (const rel of walk('scripts').filter((f) => f.endsWith('.js'))) {
+    if (/require\(\s*['"][^'"]*services\/distribution/.test(read(rel))) hits.push(rel);
+  }
+  if (hits.length) fail('客户端引用了服务端：' + hits.join(', '));
+  return 'scripts/ 下无 services/distribution 引用';
+});
+
+// ---------------------------------------------------------------- 2. 版本线
+let ownVersion = null;
+check('自有版本线为 1.0.x，官方基线仅作参考', () => {
+  const daemon = read('scripts/daemon.js');
+  const vm = daemon.match(/const\s+DAEMON_VERSION\s*=\s*'([^']+)'/);
+  const bm = daemon.match(/const\s+DAEMON_BASE_WORKDADDY_VERSION\s*=\s*'([^']+)'/);
+  if (!vm) fail('找不到 DAEMON_VERSION');
+  if (!bm) fail('找不到 DAEMON_BASE_WORKDADDY_VERSION');
+  ownVersion = vm[1];
+  if (!/^1\.0\.\d+$/.test(vm[1])) fail('DAEMON_VERSION 不是自有 1.0.x：' + vm[1]);
+  if (!/^1\.2\.\d+$/.test(bm[1])) fail('官方基线不是 1.2.x：' + bm[1]);
+  if (vm[1] === bm[1]) fail('自有版本与官方基线不得相同');
+  return `自有 ${vm[1]} / 官方基线 ${bm[1]}`;
+});
+
+check('DAEMON_BUILD_ID 与自有版本同步', () => {
+  if (!ownVersion) fail('版本未解析');
+  const daemon = read('scripts/daemon.js');
+  const m = daemon.match(/const\s+DAEMON_BUILD_ID\s*=\s*'([^']+)'/);
+  if (!m) fail('找不到 DAEMON_BUILD_ID');
+  if (!m[1].includes(ownVersion)) fail(`BUILD_ID ${m[1]} 未包含版本 ${ownVersion}`);
+  return m[1];
+});
+
+// ---------------------------------------------------------------- 3. 契约同步
+check('contracts vendor 与客户端原件逐字节一致', () => {
+  const files = [
+    'automation.js', 'automation-packages.js', 'automation-compatibility.js',
+    'toast-options.js', 'automation-model.js',
+  ];
+  const drifted = files.filter((f) => {
+    const a = path.join(ROOT, 'scripts', f);
+    const b = path.join(ROOT, 'packages/contracts/vendor/automation', f);
+    if (!fs.existsSync(a) || !fs.existsSync(b)) return true;
+    return !readBuf(path.posix.join('scripts', f)).equals(
+      readBuf(path.posix.join('packages/contracts/vendor/automation', f)));
+  });
+  if (drifted.length) fail('不一致：' + drifted.join(', ') + '；请跑 node tools/sync-contracts-vendor.js');
+  return `${files.length} 个文件一致`;
+});
+
+// ---------------------------------------------------------------- 4. 部署结构
+check('后端部署结构完整且镜像不 COPY 客户端源码', () => {
+  const required = [
+    'services/distribution/deploy/Dockerfile',
+    'services/distribution/deploy/compose.yml',
+    'services/distribution/deploy/.env.example',
+    'services/distribution/deploy/README.md',
+    'services/distribution/src/server.js',
+    'packages/contracts/src/index.js',
+    'packages/contracts/spec/openapi.yaml',
+  ];
+  const missing = required.filter((f) => !exists(f));
+  if (missing.length) fail('缺失：' + missing.join(', '));
+  const dockerfile = read('services/distribution/deploy/Dockerfile');
+  if (/COPY\s+backend\//.test(dockerfile)) fail('Dockerfile 仍在 COPY backend/（旧结构）');
+  if (/COPY\s+scripts\//.test(dockerfile)) fail('Dockerfile 仍在 COPY scripts/（客户端源码）');
+  const compose = read('services/distribution/deploy/compose.yml');
+  if (/dockerfile:\s*backend\/Dockerfile/.test(compose)) fail('compose 仍指向 backend/Dockerfile');
+  return 'deploy/ 齐备，镜像只含 contracts + distribution';
+});
+
+// ---------------------------------------------------------------- 5. Windows cmd 换行
+check('Windows .cmd 含 CRLF（与 build-win.yml 同款口径）', () => {
+  const cmds = walk('scripts').filter((f) => f.endsWith('.cmd'));
+  if (!cmds.length) fail('未找到任何 .cmd');
+  const broken = cmds.filter((f) => !readBuf(f).includes(Buffer.from('\r\n')));
+  if (broken.length) fail('纯 LF 的 .cmd 会让 cmd.exe 解析括号块失败：' + broken.join(', '));
+  return `${cmds.length} 个 .cmd 通过`;
+});
+
+// ---------------------------------------------------------------- 6. 临时产物不入库
+check('临时发布脚本 / 排查产物不入库', () => {
+  const junk = walk('.').filter((f) =>
+    /(^|\/)(publish|deploy)-[^/]*\.ps1$/i.test(f) ||
+    /(^|\/)(Clipboard_Screenshot|download)\.png$/i.test(f) ||
+    /(^|\/)update-debug\.log$/i.test(f));
+  if (junk.length) fail('发现：' + junk.join(', '));
+  return '无临时发布脚本 / 截图 / 调试日志';
+});
+
+// ---------------------------------------------------------------- 7. 规范入口
+check('根 AGENTS.md 精简且路由完整', () => {
+  const text = read('AGENTS.md');
+  const lines = text.split(/\r?\n/).length;
+  if (lines > 120) fail(`AGENTS.md ${lines} 行，超过 120 行上限；细则应下沉到 docs/agents/`);
+  for (const marker of ['目录地图', '按任务读哪份文档', 'packages/contracts', 'docs/architecture/adr']) {
+    if (!text.includes(marker)) fail('缺少必需段落/路由：' + marker);
+  }
+  // 这两句是 test/autostart.test.js 的既有断言，精简时不能丢
+  for (const phrase of [
+    'Startup on login has exactly one source of truth',
+    'Never register a free-standing scheduled task',
+  ]) {
+    if (!text.includes(phrase)) fail('删除了自启动契约原文：' + phrase);
+  }
+  return `${lines} 行，入口与硬规则完整`;
+});
+
+check('分层规范与 ADR 索引齐备', () => {
+  const required = [
+    'apps/workdaddy/AGENTS.md',
+    'services/distribution/AGENTS.md',
+    'packages/contracts/AGENTS.md',
+    'docs/agents/ui.md', 'docs/agents/release.md',
+    'docs/agents/testing.md', 'docs/agents/security.md',
+    'docs/agents/legacy-agent-guide.md',
+    'docs/architecture/adr/README.md',
+  ];
+  const missing = required.filter((f) => !exists(f));
+  if (missing.length) fail('缺失：' + missing.join(', '));
+  const index = read('docs/architecture/adr/README.md');
+  const adrFiles = walk('docs/architecture/adr').filter((f) => /^\d{4}-.*\.md$/.test(path.basename(f)));
+  const unlisted = adrFiles.filter((f) => !index.includes(path.basename(f)));
+  if (unlisted.length) fail('ADR 未登记到索引：' + unlisted.join(', '));
+  return `${adrFiles.length} 份 ADR 全部登记`;
+});
+
+// ---------------------------------------------------------------- 8. 可选：线上版本比对
+const releaseArg = process.argv.indexOf('--release');
+const releaseVersion = releaseArg === -1 ? null : process.argv[releaseArg + 1];
+if (releaseArg !== -1 && !releaseVersion) {
+  results.push({ ok: false, name: '发布版本比对', detail: '--release 后需要版本号' });
+}
+if (releaseVersion && ownVersion && releaseVersion !== ownVersion) {
+  results.push({ ok: false, name: '发布版本比对', detail: `期望 ${releaseVersion} 与包内 DAEMON_VERSION ${ownVersion} 不一致` });
+}
+
+async function verifyOnline(expected) {
+  const base = (process.env.WORKDADDY_UPDATE_BASE_URL || 'http://openai2api.com:18090').replace(/\/+$/, '');
+  const url = `${base}/api/v1/updates/latest?profile=workbuddy-cn&platform=win32&arch=x64&currentVersion=1.0.0`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) fail(`更新中心返回 HTTP ${res.status}`);
+    const body = await res.json();
+    if (body.latestVersion !== expected) {
+      fail(`线上 latestVersion=${body.latestVersion}，期望 ${expected}`);
+    }
+    results.push({ ok: true, name: '线上 latestVersion 比对', detail: `${base} → ${body.latestVersion}` });
+  } catch (err) {
+    results.push({ ok: false, name: '线上 latestVersion 比对', detail: String(err && err.message || err) });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+(async () => {
+  if (releaseVersion && (!ownVersion || releaseVersion === ownVersion)) {
+    await verifyOnline(releaseVersion);
+  }
+
+  for (const r of results) {
+    const tag = r.ok ? 'PASS' : 'FAIL';
+    console.log(`[${tag}] ${r.name}${r.detail ? ' — ' + r.detail : ''}`);
+  }
+  const failed = results.filter((r) => !r.ok);
+  console.log(`\n${results.length - failed.length}/${results.length} 项通过`);
+  if (failed.length) {
+    console.error('\n规范红线被破坏，请先修复再提交。');
+    process.exit(1);
+  }
+})();

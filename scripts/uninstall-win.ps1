@@ -44,12 +44,17 @@ Stop-VerifiedWorkDaddyLifecycle `
   -ExpectedWatchdogScript (Join-Path $AppDir 'scripts\watchdog.js') `
   -ExpectedDaemonScript (Join-Path $AppDir 'scripts\daemon.js')
 
-# 2) 移除登录自启（兼容 WorkDaddy / WorkDaddy AI 两个 profile）
+# 2) 移除当前 profile 的登录自启：只删自己写的无窗口启动项，
+#    不连带另一个 profile，也不误删同名但属于其他程序的值。
 try {
-  foreach ($runName in @('WorkDaddy', 'WorkDaddy AI')) {
-    Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name $runName -ErrorAction SilentlyContinue
+  $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+  $existing = (Get-ItemProperty -Path $runKey -Name $productName -ErrorAction SilentlyContinue).$productName
+  if ($existing -and $existing -match 'launcher-hidden\.vbs') {
+    Remove-ItemProperty -Path $runKey -Name $productName -ErrorAction SilentlyContinue
+    Write-Host '  已移除登录自启项'
+  } else {
+    Write-Host '  未发现本产品的登录自启项'
   }
-  Write-Host '  已移除登录自启项'
 } catch {}
 
 # 2.5) 删除桌面快捷方式（与 install-win.ps1 创建对称；只删当前 profile 的，
