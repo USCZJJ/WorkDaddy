@@ -141,6 +141,11 @@ jobs:
         shell: bash
         env:
           WORKDADDY_BUILD_VERSION: ${{ steps.ver.outputs.version }}
+          # build-win-zip.sh 内的 Python 会 print 中文（AI 包品牌化提示）。
+          # Windows runner 的 Python stdout 默认 cp1252，会 UnicodeEncodeError
+          # 导致 AI 包构建中断（workbuddy-cn 包不受影响，故障点很隐蔽）。
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: '1'
         run: bash scripts/build-win-zip.sh
 
       - name: 安装 Inno Setup
@@ -297,6 +302,8 @@ jobs:
           WORKDADDY_BUILD_VERSION: ${{ steps.ver.outputs.version }}
           # CI 无 GUI 会话，无法驱动 Finder 写 .DS_Store；使用仓库内预置布局
           WORKDADDY_SKIP_FINDER: '1'
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: '1'
         run: |
           for profile in workbuddy-cn workbuddy-ai; do
             WORKDADDY_BUILD_PROFILE="$profile" bash scripts/build-mac-dmg.sh

@@ -70,6 +70,9 @@ jobs:
         shell: bash
         env:
           WORKDADDY_BUILD_VERSION: ${{ steps.ver.outputs.version }}
+          # 脚本内 Python 会 print 中文；Windows runner 默认 cp1252 会 UnicodeEncodeError
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: '1'
         run: bash scripts/build-win-zip.sh
 
       - name: 安装 Inno Setup
