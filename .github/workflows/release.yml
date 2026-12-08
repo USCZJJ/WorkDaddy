@@ -81,6 +81,8 @@ jobs:
         run: |
           # 裸 LF 会让 cmd.exe 解析括号块失败。工作区会被 core.autocrlf 改写，
           # 因此以 git 对象里的原始字节为准（tools/verify-governance.js 已按同口径收紧）。
+          # 输出必须纯 ASCII：Windows runner 的 Python 默认 stdout 是 cp1252，
+          # 打印中文会 UnicodeEncodeError 崩溃，被误判成校验失败。
           python - <<'PY'
           import subprocess, sys
 
@@ -88,7 +90,7 @@ jobs:
               ['git', 'ls-files', 'scripts/*.cmd', 'scripts/win/**/*.cmd'],
               capture_output=True, text=True, check=True).stdout.split()
           if not files:
-              print('::error::未找到任何 .cmd')
+              print('::error::no .cmd files found')
               sys.exit(1)
 
           bad = []
@@ -99,15 +101,15 @@ jobs:
               bare_lf = raw.count(b'\n') - crlf
               bare_cr = raw.count(b'\r') - crlf
               if crlf == 0:
-                  bad.append(f'{f}（纯 LF）')
+                  bad.append(f'{f} (LF only)')
               elif bare_lf or bare_cr:
-                  bad.append(f'{f}（混合：裸LF={bare_lf} 裸CR={bare_cr}）')
+                  bad.append(f'{f} (mixed: bareLF={bare_lf} bareCR={bare_cr})')
 
           if bad:
               for entry in bad:
-                  print(f'::error::{entry} 不是纯 CRLF，cmd.exe 解析括号块会失败')
+                  print(f'::error::{entry} is not pure CRLF; cmd.exe bracket parsing will fail')
               sys.exit(1)
-          print(f'所有 {len(files)} 个 .cmd 均为纯 CRLF ✓')
+          print(f'all {len(files)} .cmd files are pure CRLF')
           PY
 
       - name: 解析版本号
