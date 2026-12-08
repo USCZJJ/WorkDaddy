@@ -136,12 +136,23 @@ check('后端部署结构完整且镜像不 COPY 客户端源码', () => {
 });
 
 // ---------------------------------------------------------------- 5. Windows cmd 换行
-check('Windows .cmd 含 CRLF（与 build-win.yml 同款口径）', () => {
+// 必须「纯 CRLF」：只判断「含不含 CRLF」会漏掉混合换行——1.2.24 发版时就因为
+// Install-WorkDaddy.cmd 里混进 1 个裸 LF 被 Windows runner 拦下。裸 LF 会让
+// cmd.exe 解析括号块失败，因此这里按裸 LF / 裸 CR 计数，>0 即判失败。
+check('Windows .cmd 必须纯 CRLF（不允许混合换行）', () => {
   const cmds = walk('scripts').filter((f) => f.endsWith('.cmd'));
   if (!cmds.length) fail('未找到任何 .cmd');
-  const broken = cmds.filter((f) => !readBuf(f).includes(Buffer.from('\r\n')));
-  if (broken.length) fail('纯 LF 的 .cmd 会让 cmd.exe 解析括号块失败：' + broken.join(', '));
-  return `${cmds.length} 个 .cmd 通过`;
+  const broken = [];
+  for (const f of cmds) {
+    const buf = readBuf(f);
+    const crlf = buf.toString('latin1').split('\r\n').length - 1;
+    const bareLf = buf.toString('latin1').split('\n').length - 1 - crlf;
+    const bareCr = buf.toString('latin1').split('\r').length - 1 - crlf;
+    if (crlf === 0) broken.push(`${f}（纯 LF）`);
+    else if (bareLf > 0 || bareCr > 0) broken.push(`${f}（混合：裸LF=${bareLf} 裸CR=${bareCr}）`);
+  }
+  if (broken.length) fail('cmd.exe 解析括号块会失败：' + broken.join(', '));
+  return `${cmds.length} 个 .cmd 均为纯 CRLF`;
 });
 
 // ---------------------------------------------------------------- 6. 临时产物不入库

@@ -76,16 +76,24 @@ jobs:
           go-version: '1.27.0'
           cache: false
 
-      - name: 校验 CRLF（cmd 必须 CRLF，否则 cmd.exe 解析括号块会失败）
+      - name: 校验 .cmd 必须纯 CRLF（查仓库对象，不受 runner core.autocrlf 影响）
         shell: bash
         run: |
-          for f in scripts/*.cmd; do
-            if ! grep -q $'\r' "$f"; then
-              echo "::error::$f 不是 CRLF，无法在 Windows 使用，请转换"
-              exit 1
+          # 裸 LF 会让 cmd.exe 解析括号块失败。工作区会被 core.autocrlf 改写，
+          # 因此以 git 对象里的内容为准（tools/verify-governance.js 已按同口径收紧）。
+          bad=0
+          while IFS= read -r f; do
+            obj="$(git show "HEAD:$f" | od -An -tx1 | tr -d ' \n')"
+            # 统计 0a（LF）前面不是 0d（CR）的个数
+            bare=$(printf '%s' "$obj" | grep -o '0a' | wc -l)
+            crlf=$(printf '%s' "$obj" | grep -o '0d0a' | wc -l)
+            if [ "$bare" -ne "$crlf" ]; then
+              echo "::error::$f 存在裸 LF（LF=$bare CRLF=$crlf），cmd.exe 解析括号块会失败"
+              bad=1
             fi
-          done
-          echo "所有 .cmd 均为 CRLF ✓"
+          done < <(git ls-files 'scripts/*.cmd' 'scripts/win/**/*.cmd')
+          [ "$bad" -eq 0 ] || exit 1
+          echo "所有 .cmd 均为纯 CRLF ✓"
 
       - name: 解析版本号
         id: ver
