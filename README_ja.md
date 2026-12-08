@@ -1,5 +1,11 @@
 <h1><img src="docs/images/workdaddy-app-icon-rounded.svg" alt="" width="40" height="40" align="absmiddle">  WorkDaddy</h1>
 
+> [!IMPORTANT]
+> **これは USCZJJ によるコミュニティフォーク（非公式）です。** プロジェクト最後の公開版 `1.2.23`（内部バージョン `1.2.88`）を引き継いでメンテナンスしています。元のリポジトリ `babygoton/WorkDaddy` は GitHub から削除されています。本リポジトリは元作者とは無関係です。WorkDaddy / WorkBuddy の名称およびロゴは元作者に帰属します。
+> - **バージョンについて**：本フォークは公式の `1.2.x` 系に従い独立してインクリメントします（現在 `1.2.89`、公式ベースライン `1.2.88`）。社内ネットワーク向け `1.0.x` ブランチとは別のリリースラインであり、数値の大小は新旧を表しません。
+> - **更新元**：クライアントは本リポジトリの [GitHub Releases](https://github.com/USCZJJ/WorkDaddy/releases/latest) から更新を確認・ダウンロードします。各 Release の本文に SHA-256 チェックサムを記載しているため、ご自身で検証できます。環境変数 `WORKDADDY_UPDATE_BASE_URL` で自前の更新センターに切り替えられます。
+> - **ライセンス**：**AGPL-3.0**。詳細は [LICENSE](LICENSE) を参照してください。
+
 **言語：** [简体中文](README.md) · [English](README_en.md) · [日本語](README_ja.md)
 
 > **WorkDaddy / CodeDaddy は、WorkBuddy と CodeBuddy のデスクトップクライアントに、アカウントごとのバックアップ、アカウントの切り替え、セッションの移行、モデルの管理、オートメーションを追加します。WorkBuddy では、静かな承認、自動継続、プロンプトの退避、定型文、5 種類のテーマにも対応しています。アカウントと設定はあなたのコンピューターの中にとどまります。**

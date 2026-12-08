@@ -6,7 +6,7 @@
  * 默认纯静态、不联网；加 --release <version> 才会向更新中心比对 latestVersion。
  *
  *   node tools/verify-governance.js
- *   node tools/verify-governance.js --release 1.0.12
+ *   node tools/verify-governance.js --release 1.2.89
  *
  * 退出码：0 全部通过；1 有红线被破坏。
  */
@@ -66,17 +66,26 @@ check('客户端不得依赖服务端实现', () => {
 
 // ---------------------------------------------------------------- 2. 版本线
 let ownVersion = null;
-check('自有版本线为 1.0.x，官方基线仅作参考', () => {
+check('版本线合法（内网 1.0.x / USCZJJ 公开版 1.2.x），官方基线仅作参考', () => {
   const daemon = read('scripts/daemon.js');
   const vm = daemon.match(/const\s+DAEMON_VERSION\s*=\s*'([^']+)'/);
   const bm = daemon.match(/const\s+DAEMON_BASE_WORKDADDY_VERSION\s*=\s*'([^']+)'/);
   if (!vm) fail('找不到 DAEMON_VERSION');
   if (!bm) fail('找不到 DAEMON_BASE_WORKDADDY_VERSION');
   ownVersion = vm[1];
-  if (!/^1\.0\.\d+$/.test(vm[1])) fail('DAEMON_VERSION 不是自有 1.0.x：' + vm[1]);
+  const isForkLine = /^1\.2\.\d+$/.test(vm[1]);
+  const isInternalLine = /^1\.0\.\d+$/.test(vm[1]);
+  if (!isForkLine && !isInternalLine) fail('DAEMON_VERSION 不是合法版本线（1.0.x / 1.2.x）：' + vm[1]);
   if (!/^1\.2\.\d+$/.test(bm[1])) fail('官方基线不是 1.2.x：' + bm[1]);
   if (vm[1] === bm[1]) fail('自有版本与官方基线不得相同');
-  return `自有 ${vm[1]} / 官方基线 ${bm[1]}`;
+  // 公开版回到 1.2.x 时必须有明确 fork 标识，且与官方基线可区分（严格大于基线）。
+  if (isForkLine) {
+    if (!/const\s+DAEMON_IS_FORK\s*=\s*true/.test(daemon)) fail('1.2.x 公开版缺少 DAEMON_IS_FORK 标识');
+    const [vo, vb] = [vm[1], bm[1]].map((v) => v.split('.').map(Number));
+    const gt = vo[0] > vb[0] || (vo[0] === vb[0] && (vo[1] > vb[1] || (vo[1] === vb[1] && vo[2] > vb[2])));
+    if (!gt) fail('公开版版本必须严格大于官方基线 ' + bm[1]);
+  }
+  return `${isForkLine ? '公开版' : '内网版'} ${vm[1]} / 官方基线 ${bm[1]}`;
 });
 
 check('DAEMON_BUILD_ID 与自有版本同步', () => {

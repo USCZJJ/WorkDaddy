@@ -1,5 +1,11 @@
 <h1><img src="docs/images/workdaddy-app-icon-rounded.svg" alt="" width="40" height="40" align="absmiddle">  WorkDaddy</h1>
 
+> [!IMPORTANT]
+> **这是 USCZJJ 二开版（非官方）**。基于原项目最后公开版本 `1.2.23`（内部版本 `1.2.88`）继续维护，原官方仓库 `babygoton/WorkDaddy` 已从 GitHub 移除。本仓库与原作者无关，WorkDaddy / WorkBuddy 名称及标识归原作者所有。
+> - **版本说明**：本仓库版本号回归官方 `1.2.x` 体系并独立递增（当前 `1.2.89`，官方基线 `1.2.88`），与内网 `1.0.x` 分支是两条独立发行线，数字大小不代表新旧。
+> - **更新来源**：客户端从本仓库 [GitHub Releases](https://github.com/USCZJJ/WorkDaddy/releases/latest) 检查与下载更新，每个 Release 正文附 SHA-256 校验值，可自行核验；可用环境变量 `WORKDADDY_UPDATE_BASE_URL` 改回自建更新中心。
+> - **开源许可**：遵循 **AGPL-3.0**，详见 [LICENSE](LICENSE)。
+
 **语言：** [简体中文](README.md) · [English](README_en.md) · [日本語](README_ja.md)
 
 > **WorkDaddy 是 WorkBuddy 和 CodeBuddy 桌面端增强助手：多账号独立备份、点切即用，跨账号会话迁移、模型管理与自动化任务。WorkBuddy 还支持免打扰、异常中断自动续接、暂存/快捷提示词和五种主题。账号与配置全部留在本机。**

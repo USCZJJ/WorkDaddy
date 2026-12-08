@@ -307,8 +307,11 @@ const primaryAccountStore = createPrimaryAccountStore(DATA_DIR, (uid) => fs.exis
 //         删除失败只记日志不阻断后续账号，并修复内置任务升级标记过旧导致 upgrades 被跳过的问题。
 // 1.0.12：修复 WorkBuddy 5.12+ 版本化安装目录下账号字段显示「(已加密)」与连续登录读取失败——
 //         取钥候选优先扫描 versions/<ver>/WorkBuddy-app.exe 真实 Electron 二进制，旧布局保留原候选兜底。
-const DAEMON_VERSION = '1.0.12';
-const DAEMON_BUILD_ID = 'release-1.0.12';
+// 1.2.89：USCZJJ 二开公开版。版本号回归官方 1.2.x 体系（官方内部版本 1.2.88 + 1），
+//         更新源从自建更新中心切换为 GitHub Releases（USCZJJ/WorkDaddy），Release 正文提供 SHA-256。
+const DAEMON_VERSION = '1.2.89';
+const DAEMON_BUILD_ID = 'release-1.2.89-uscjj';
+const DAEMON_IS_FORK = true;
 const DAEMON_BASE_WORKDADDY_VERSION = '1.2.23';
 const usageReporter = createUsageReporter({ profile: PROFILE.id, version: DAEMON_VERSION });
 configureAutomationRuntime({version: DAEMON_VERSION, profileId: PROFILE.id, platform: process.platform});
@@ -519,11 +522,17 @@ async function selectCdpPort(logFn = log) {
  * 面板红点提示 → 用户点更新 → daemon 下载 dmg + SHA-256 校验 → 挂载拷贝出新 app →
  * 写 apply-update.sh 由独立脚本接管替换（运行中的 app 无法自删，必须由外部脚本完成）→ relaunch。
  */
+// USCZJJ 二开公开版：更新源为 GitHub Releases（仓库 USCZJJ/WorkDaddy）。
+// 保留环境变量覆盖，便于自建镜像/离线分发时用 WORKDADDY_UPDATE_BASE_URL 指回自建中心。
+const GITHUB_RELEASES_API = 'https://api.github.com/repos/USCZJJ/WorkDaddy/releases/latest';
+const GITHUB_RELEASES_PAGE = 'https://github.com/USCZJJ/WorkDaddy/releases/latest';
 const UPDATE_BASE_URL = String(process.env.WORKDADDY_UPDATE_BASE_URL || 'http://openai2api.com:18090').replace(/\/+$/, '');
-// 只保留一个项目方更新源。服务不可用时保持当前版本，不回退到官方版本源。
-const UPDATE_SOURCES = [
-  { id: 'self-hosted', api: `${UPDATE_BASE_URL}/api/v1/updates/latest`, downloadRoot: UPDATE_BASE_URL },
-];
+// 只保留一个更新源。服务不可用时保持当前版本，不回退到官方版本源。
+// 未设置 WORKDADDY_UPDATE_BASE_URL 时走 GitHub Release；设置时走自建中心（兼容旧部署）。
+const UPDATE_USE_SELF_HOSTED = Boolean(process.env.WORKDADDY_UPDATE_BASE_URL);
+const UPDATE_SOURCES = UPDATE_USE_SELF_HOSTED
+  ? [{ id: 'self-hosted', api: `${UPDATE_BASE_URL}/api/v1/updates/latest`, downloadRoot: UPDATE_BASE_URL, kind: 'self-hosted' }]
+  : [{ id: 'github', api: GITHUB_RELEASES_API, downloadRoot: 'https://github.com', kind: 'github' }];
 const UPDATE_API = UPDATE_SOURCES[0].api;
 const UPDATE_CHECK_INTERVAL = 6 * 3600 * 1000;
 const UPDATE_REQ_TIMEOUT = 10000; // 网络超时，超时静默失败不阻塞面板
@@ -764,6 +773,44 @@ function parseSha256Map(body) {
   return map;
 }
 
+// USCZJJ 二开公开版：把 GitHub Releases latest API 的响应归一成现有 manifest 结构。
+// GitHub 资产带 digest: "sha256:<hex>"（优先），否则从 Release 正文的
+// `SHA256: <hex>` 或 sha256sum 行按文件名取。type 由文件名推断，downloadUrl 用浏览器直链。
+function normalizeGithubReleaseManifest(payload, packageName) {
+  if (!payload || typeof payload !== 'object') return null;
+  const latest = String(payload.tag_name || '').replace(/^v/, '').trim();
+  if (!latest) return null;
+  const body = String(payload.body || '');
+  const fallbackSha = parseSha256(body);
+  const shaMap = parseSha256Map(body);
+  const assets = (Array.isArray(payload.assets) ? payload.assets : []).map((item) => {
+    const fileName = String(item && item.name || '');
+    const digest = normalizeAssetSha256(item && item.digest);
+    const sha = digest || shaMap[fileName] || (/\.zip$|\.exe$|\.dmg$|\.deb$/i.test(fileName) ? fallbackSha : null);
+    let type = null;
+    if (/\.zip$/i.test(fileName)) type = 'portable';
+    else if (/\.exe$/i.test(fileName)) type = 'setup';
+    else if (/\.dmg$/i.test(fileName)) type = 'dmg';
+    else if (/\.deb$/i.test(fileName)) type = 'deb';
+    return {
+      type,
+      fileName,
+      sha256: normalizeAssetSha256(sha),
+      size: Number(item && item.size) || 0,
+      downloadUrl: String(item && item.browser_download_url || ''),
+    };
+  });
+  // 官方基线：Release 正文写 `baseOfficialVersion: 1.2.88` 时透传给关于页展示。
+  const baseMatch = body.match(/baseOfficialVersion[:：]\s*([0-9]+\.[0-9]+\.[0-9]+)/i);
+  return {
+    latestVersion: latest,
+    hasUpdate: true, // 是否真有更新由 checkUpdate 里的 semverCompare 决定
+    notes: body.slice(0, 2000),
+    baseOfficialVersion: baseMatch ? baseMatch[1] : null,
+    assets,
+  };
+}
+
 function normalizeAssetSha256(value) {
   const text = String(value || '').trim().replace(/^sha256:/i, '');
   return /^[a-fA-F0-9]{64}$/.test(text) ? text.toLowerCase() : null;
@@ -794,7 +841,14 @@ function selectUpdateAsset(source, manifest, latest) {
     let downloadUrl;
     try {
       downloadUrl = new URL(asset.downloadUrl);
-      if (downloadUrl.origin !== new URL(UPDATE_BASE_URL).origin || !downloadUrl.pathname.includes('/api/v1/updates/assets/')) continue;
+      if (source.kind === 'github') {
+        // GitHub 浏览器直链：https://github.com/<owner>/<repo>/releases/download/<tag>/<file>
+        if (downloadUrl.protocol !== 'https:') continue;
+        if (downloadUrl.hostname !== 'github.com') continue;
+        if (!downloadUrl.pathname.includes('/releases/download/')) continue;
+      } else {
+        if (downloadUrl.origin !== new URL(UPDATE_BASE_URL).origin || !downloadUrl.pathname.includes('/api/v1/updates/assets/')) continue;
+      }
     } catch (_) {
       continue;
     }
@@ -847,10 +901,15 @@ function checkUpdate(force) {
     channel: 'stable',
   });
   updateDebug('check-start', { force: !!force, current: DAEMON_VERSION, source: source.id });
-  return httpsGet(`${UPDATE_API}?${query}`).then(({ status, body }) => {
-    if (status !== 200) throw new Error('项目方更新中心 HTTP ' + status);
-    const latestCandidate = makeUpdateCandidate(source, JSON.parse(body));
-    if (!latestCandidate) throw new Error('项目方更新中心返回了无效版本清单');
+  const requestUrl = source.kind === 'github' ? UPDATE_API : `${UPDATE_API}?${query}`;
+  return httpsGet(requestUrl).then(({ status, body }) => {
+    if (status !== 200) throw new Error('更新源 HTTP ' + status);
+    const raw = JSON.parse(body);
+    const manifest = source.kind === 'github'
+      ? normalizeGithubReleaseManifest(raw, PROFILE.packageName)
+      : raw;
+    const latestCandidate = makeUpdateCandidate(source, manifest);
+    if (!latestCandidate) throw new Error('更新源返回了无效版本清单');
     updateState.latest = latestCandidate.latest;
     updateState.hasUpdate = latestCandidate.manifest.hasUpdate === true && semverCompare(latestCandidate.latest, DAEMON_VERSION) > 0;
     if (updateState.hasUpdate && !latestCandidate.asset) throw new Error('新版本缺少匹配的项目方安装包或 SHA-256');
@@ -14867,8 +14926,10 @@ function handleApi(req, res) {
       baseWorkDaddyVersion: PROFILE.kind === 'workbuddy' ? DAEMON_BASE_WORKDADDY_VERSION : null,
       appVersion: appVersion,
       license: 'AGPL-3.0',
-      repository: 'https://github.com/babygoton/WorkDaddy',
-      latestDownloadUrl: `${UPDATE_BASE_URL}/api/v1/updates/latest/download?profile=${encodeURIComponent(PROFILE.id)}&platform=${encodeURIComponent(process.platform)}&arch=${encodeURIComponent(process.arch)}`,
+      repository: 'https://github.com/USCZJJ/WorkDaddy',
+      latestDownloadUrl: UPDATE_USE_SELF_HOSTED
+        ? `${UPDATE_BASE_URL}/api/v1/updates/latest/download?profile=${encodeURIComponent(PROFILE.id)}&platform=${encodeURIComponent(process.platform)}&arch=${encodeURIComponent(process.arch)}`
+        : GITHUB_RELEASES_PAGE,
       principle: '本机回环 CDP 注入 · 不改官方安装包',
       platform: IS_WIN ? 'Windows 10+（x64）' : IS_MAC ? 'macOS 11+' : 'Linux',
       author: WORKDADDY_INSTALL_NAME,

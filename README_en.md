@@ -1,5 +1,11 @@
 <h1><img src="docs/images/workdaddy-app-icon-rounded.svg" alt="" width="40" height="40" align="absmiddle">  WorkDaddy</h1>
 
+> [!IMPORTANT]
+> **This is the USCZJJ community fork (unofficial).** It continues maintenance from the project's last public version `1.2.23` (internal `1.2.88`); the original repository `babygoton/WorkDaddy` has been removed from GitHub. This repo is unaffiliated with the original author. The WorkDaddy / WorkBuddy names and marks belong to their respective owners.
+> - **Versioning**: this fork follows the official `1.2.x` line and increments independently (currently `1.2.89`, official baseline `1.2.88`). It is a separate release line from the internal-network `1.0.x` branch; version numbers do not indicate relative age.
+> - **Update source**: the client checks and downloads updates from [GitHub Releases](https://github.com/USCZJJ/WorkDaddy/releases/latest) in this repo. Each release includes a SHA-256 checksum in its notes for verification. Set `WORKDADDY_UPDATE_BASE_URL` to point back to a self-hosted update center.
+> - **License**: **AGPL-3.0**, see [LICENSE](LICENSE).
+
 **Language:** [简体中文](README.md) · [English](README_en.md) · [日本語](README_ja.md)
 
 > **WorkDaddy / CodeDaddy enhance WorkBuddy and CodeBuddy desktop clients with separate account backups, account switching, session migration, model management, and automations. WorkBuddy also supports quiet approvals, auto-continue, prompt stashing, quick phrases, and five themes. Accounts and configuration stay on your computer.**

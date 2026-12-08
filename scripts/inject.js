@@ -12426,13 +12426,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       syncSleepState();
     }
 
-      // 关于页「下载地址」按钮：优先用 daemon /api/about 返回的链接（跟随更新源配置），
-    // 接口不可用时用公网固定别名的兜底链接，始终指向最新版安装包。
+    // 关于页「下载地址」按钮：优先用 daemon /api/about 返回的链接（跟随更新源配置），
+    // 接口不可用时指向 USCZJJ 二开版的 GitHub Release 页（最新版安装包）。
     var aboutLatestDownloadUrl = '';
     function fallbackLatestDownloadUrl() {
-      return 'http://openai2api.com:18090/api/v1/updates/latest/download?profile=' +
-        encodeURIComponent(PROFILE_ID) + '&platform=' + encodeURIComponent(WBS_PLATFORM) +
-        '&arch=' + encodeURIComponent(WBS_PLATFORM === 'win32' ? 'x64' : (WBS_PLATFORM === 'darwin' ? 'arm64' : 'x64'));
+      return 'https://github.com/USCZJJ/WorkDaddy/releases/latest';
     }
 
     // 关于 pane：项目信息卡 + 简洁的错误诊断开关 + 版本
