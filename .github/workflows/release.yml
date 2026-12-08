@@ -80,20 +80,35 @@ jobs:
         shell: bash
         run: |
           # 裸 LF 会让 cmd.exe 解析括号块失败。工作区会被 core.autocrlf 改写，
-          # 因此以 git 对象里的内容为准（tools/verify-governance.js 已按同口径收紧）。
-          bad=0
-          while IFS= read -r f; do
-            obj="$(git show "HEAD:$f" | od -An -tx1 | tr -d ' \n')"
-            # 统计 0a（LF）前面不是 0d（CR）的个数
-            bare=$(printf '%s' "$obj" | grep -o '0a' | wc -l)
-            crlf=$(printf '%s' "$obj" | grep -o '0d0a' | wc -l)
-            if [ "$bare" -ne "$crlf" ]; then
-              echo "::error::$f 存在裸 LF（LF=$bare CRLF=$crlf），cmd.exe 解析括号块会失败"
-              bad=1
-            fi
-          done < <(git ls-files 'scripts/*.cmd' 'scripts/win/**/*.cmd')
-          [ "$bad" -eq 0 ] || exit 1
-          echo "所有 .cmd 均为纯 CRLF ✓"
+          # 因此以 git 对象里的原始字节为准（tools/verify-governance.js 已按同口径收紧）。
+          python - <<'PY'
+          import subprocess, sys
+
+          files = subprocess.run(
+              ['git', 'ls-files', 'scripts/*.cmd', 'scripts/win/**/*.cmd'],
+              capture_output=True, text=True, check=True).stdout.split()
+          if not files:
+              print('::error::未找到任何 .cmd')
+              sys.exit(1)
+
+          bad = []
+          for f in files:
+              raw = subprocess.run(['git', 'cat-file', 'blob', f'HEAD:{f}'],
+                                   capture_output=True, check=True).stdout
+              crlf = raw.count(b'\r\n')
+              bare_lf = raw.count(b'\n') - crlf
+              bare_cr = raw.count(b'\r') - crlf
+              if crlf == 0:
+                  bad.append(f'{f}（纯 LF）')
+              elif bare_lf or bare_cr:
+                  bad.append(f'{f}（混合：裸LF={bare_lf} 裸CR={bare_cr}）')
+
+          if bad:
+              for entry in bad:
+                  print(f'::error::{entry} 不是纯 CRLF，cmd.exe 解析括号块会失败')
+              sys.exit(1)
+          print(f'所有 {len(files)} 个 .cmd 均为纯 CRLF ✓')
+          PY
 
       - name: 解析版本号
         id: ver
