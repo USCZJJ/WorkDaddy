@@ -201,7 +201,11 @@ if (releaseVersion && ownVersion && releaseVersion !== ownVersion) {
   results.push({ ok: false, name: '发布版本比对', detail: `期望 ${releaseVersion} 与包内 DAEMON_VERSION ${ownVersion} 不一致` });
 }
 
-async function verifyOnline(expected) {
+// 线上版本比对分两条线：
+//  - 内网 1.0.x：比对自建更新中心 latest（阻断）。
+//  - 公开 1.2.x：更新源是 GitHub Releases。门禁跑在发布之前，此时最新 Release
+//    必然还是上一版，阻断没有意义；因此只做信息性读取，不作为红线。
+async function verifyUpdateCenter(expected) {
   const base = (process.env.WORKDADDY_UPDATE_BASE_URL || 'http://openai2api.com:18090').replace(/\/+$/, '');
   const url = `${base}/api/v1/updates/latest?profile=workbuddy-cn&platform=win32&arch=x64&currentVersion=1.0.0`;
   const ctrl = new AbortController();
@@ -221,9 +225,34 @@ async function verifyOnline(expected) {
   }
 }
 
+async function reportGithubLatest(expected) {
+  const repo = process.env.WORKDADDY_GITHUB_REPO || 'USCZJJ/WorkDaddy';
+  const url = `https://api.github.com/repos/${repo}/releases/latest`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/vnd.github+json' } });
+    if (!res.ok) {
+      results.push({ ok: true, name: 'GitHub Releases（信息性）', detail: `${repo} 尚无 Release（HTTP ${res.status}）` });
+      return;
+    }
+    const body = await res.json();
+    const latest = String(body.tag_name || '').replace(/^v/, '');
+    const note = latest === expected
+      ? `已发布 ${latest}`
+      : `当前最新 ${latest || '未知'}，本次发布后应为 ${expected}`;
+    results.push({ ok: true, name: 'GitHub Releases（信息性）', detail: `${repo} → ${note}` });
+  } catch (err) {
+    results.push({ ok: true, name: 'GitHub Releases（信息性）', detail: `读取失败，不阻断：${String(err && err.message || err)}` });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 (async () => {
   if (releaseVersion && (!ownVersion || releaseVersion === ownVersion)) {
-    await verifyOnline(releaseVersion);
+    if (/^1\.2\.\d+$/.test(ownVersion || '')) await reportGithubLatest(releaseVersion);
+    else await verifyUpdateCenter(releaseVersion);
   }
 
   for (const r of results) {
