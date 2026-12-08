@@ -2,12 +2,12 @@ name: Release (Windows + macOS + Linux)
 
 # 一个 tag → 三端并行构建 → 汇总到同一个 GitHub Release。
 #   - 推 v* 标签：正式发版（版本号取自 scripts/daemon.js 的 DAEMON_VERSION）
-#   - 手动触发：可指定版本号做预演；macOS 需要额外提供 app 壳来源
+#   - 手动触发：可指定版本号做预演
 #
 # macOS 说明：dmg 打包依赖一个可复用的 WorkDaddy.app 壳（.gitignore 排除，不入库）。
 # 必须通过 workflow_dispatch 的 mac_app_shell_url 或仓库变量 WORKDADDY_MAC_APP_SHELL_URL
-# 提供壳的下载地址（zip，内含 WorkDaddy.app）。未提供时 macOS job 会明确失败，
-# 不影响 Windows / Linux 产物发布。
+# 提供壳的下载地址（zip，内含 WorkDaddy.app）。未提供时 macOS job 自动跳过，
+# Windows / Linux 照常发布。
 
 on:
   push:
@@ -232,7 +232,9 @@ jobs:
   macos:
     name: macOS dmg
     needs: governance
-    if: ${{ github.event.inputs.skip_macos != 'true' }}
+    # 没有壳来源时自动跳过（不是失败）：Windows + Linux 照常发布，
+    # 面板上 macOS 产物留待补齐壳之后的后续版本。
+    if: ${{ github.event.inputs.skip_macos != 'true' && (github.event.inputs.mac_app_shell_url != '' || vars.WORKDADDY_MAC_APP_SHELL_URL != '') }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -251,9 +253,7 @@ jobs:
           SHELL_URL: ${{ github.event.inputs.mac_app_shell_url || vars.WORKDADDY_MAC_APP_SHELL_URL }}
         run: |
           if [ -z "$SHELL_URL" ]; then
-            echo "::error::macOS dmg 打包需要可复用的 WorkDaddy.app 壳（.gitignore 排除，不入库）。"
-            echo "::error::请在 workflow_dispatch 填 mac_app_shell_url，或设置仓库变量 WORKDADDY_MAC_APP_SHELL_URL（zip，内含 WorkDaddy.app）。"
-            echo "::error::若本次只发 Windows + Linux，请勾选 skip_macos。"
+            echo "::error::未提供 WorkDaddy.app 壳来源（mac_app_shell_url 或 WORKDADDY_MAC_APP_SHELL_URL）"
             exit 1
           fi
           curl --fail --location --retry 3 --silent --show-error "$SHELL_URL" -o shell.zip
