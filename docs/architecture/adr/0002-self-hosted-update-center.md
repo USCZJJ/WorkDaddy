@@ -10,7 +10,11 @@ CI `build-win.yml` 打 tag 时会把 Setup/Portable 挂到 GitHub Release，
 但客户端从不读 GitHub：版本查询走 `UPDATE_BASE_URL` 指向的自建服务，
 且需要按 `profile` / `platform` / `arch` / `channel` 筛选、强制更新标记、
 `sha256` 校验，以及一个**永远指向最新包**的稳定下载链接用于分享。
-实测线上部署在 `192.168.6.78`，经公网 `openai2api.com:18090` 暴露。
+实测部署在一台内网 Windows 服务器上，经公网域名 + 非标端口暴露。
+
+> 注：本 ADR 记录的是**内网发行线（`1.0.x`）**的分发决策。公开二开线（`1.2.x`）
+> 默认更新源已改为 GitHub Releases，见 [ADR-0007](0007-public-fork-tag-version-line.md)；
+> 自建中心仅在显式设置 `WORKDADDY_UPDATE_BASE_URL` 时启用。
 
 ## 决策
 

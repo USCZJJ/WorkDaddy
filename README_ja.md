@@ -3,7 +3,16 @@
 > [!IMPORTANT]
 > **これは USCZJJ によるコミュニティフォーク（非公式）です。** プロジェクト最後の公開版 `1.2.23`（内部バージョン `1.2.88`）を引き継いでメンテナンスしています。元のリポジトリ `babygoton/WorkDaddy` は GitHub から削除されています。本リポジトリは元作者とは無関係です。WorkDaddy / WorkBuddy の名称およびロゴは元作者に帰属します。
 > - **バージョンについて**：本フォークは公式タグの番号体系に従い独立してインクリメントします（現在 `1.2.24`、公式の最終公開タグは `1.2.23`）。社内ネットワーク向け `1.0.x` ブランチとは別のリリースラインであり、数値の大小は新旧を表しません。
-> - **更新元**：クライアントは本リポジトリの [GitHub Releases](https://github.com/USCZJJ/WorkDaddy/releases/latest) から更新を確認・ダウンロードします。各 Release の本文に SHA-256 チェックサムを記載しているため、ご自身で検証できます。環境変数 `WORKDADDY_UPDATE_BASE_URL` で自前の更新センターに切り替えられます。
+> - **更新元**：クライアントは**デフォルトで**本リポジトリの [GitHub Releases](https://github.com/USCZJJ/WorkDaddy/releases/latest) から更新を確認・ダウンロードします。アクセス先は `github.com` / `api.github.com` であり、ご自身で確認できます。本リポジトリに第三者や私的な更新先アドレスは組み込まれていません。
+> - **ダウンロード品の検証方法**：各 Release に `SHA256SUMS.txt` を同梱し、Release 本文にもファイルごとの SHA-256 を記載しています。ダウンロード後に検証してください：
+>   ```bash
+>   # Linux / macOS
+>   sha256sum -c SHA256SUMS.txt
+>   # Windows PowerShell
+>   Get-FileHash .\WorkDaddy-Portable-1.2.24.zip -Algorithm SHA256
+>   ```
+>   クライアントの自動更新も SHA-256 を検証し、不一致の場合はインストールを拒否します。
+> - **`WORKDADDY_UPDATE_BASE_URL` について**：これは自前ミラー、オフライン配布、社内展開のための**任意**の環境変数です。**設定しない限り無効**で、デフォルトではクライアントは自前のサービスにアクセスしません。設定する場合は、ご自身が信頼できるサービスのみを指定してください。
 > - **配布物**：Windows（Setup.exe + ポータブル ZIP）、macOS（dmg）、Linux（deb、amd64 / arm64）を同一バージョンで一括公開します。
 > - **公式との差分**：本フォークで加えた変更とその理由は [docs/uscjj-fork-changes.md](docs/uscjj-fork-changes.md) を参照してください。
 > - **ライセンス**：**AGPL-3.0**。詳細は [LICENSE](LICENSE) を参照してください。

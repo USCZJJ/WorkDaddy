@@ -3,7 +3,16 @@
 > [!IMPORTANT]
 > **This is the USCZJJ community fork (unofficial).** It continues maintenance from the project's last public version `1.2.23` (internal `1.2.88`); the original repository `babygoton/WorkDaddy` has been removed from GitHub. This repo is unaffiliated with the original author. The WorkDaddy / WorkBuddy names and marks belong to their respective owners.
 > - **Versioning**: this fork follows the official tag numbering and increments independently (currently `1.2.24`; the last public official tag is `1.2.23`). It is a separate release line from the internal-network `1.0.x` branch; version numbers do not indicate relative age.
-> - **Update source**: the client checks and downloads updates from [GitHub Releases](https://github.com/USCZJJ/WorkDaddy/releases/latest) in this repo. Each release includes a SHA-256 checksum in its notes for verification. Set `WORKDADDY_UPDATE_BASE_URL` to point back to a self-hosted update center.
+> - **Update source**: the client checks and downloads updates from [GitHub Releases](https://github.com/USCZJJ/WorkDaddy/releases/latest) in this repo **by default** — the hosts are `github.com` / `api.github.com`, which you can verify yourself. No third-party or private update address is built into this repository.
+> - **How to verify a download**: every release ships a `SHA256SUMS.txt`, and the release notes list a SHA-256 per file. Verify after downloading:
+>   ```bash
+>   # Linux / macOS
+>   sha256sum -c SHA256SUMS.txt
+>   # Windows PowerShell
+>   Get-FileHash .\WorkDaddy-Portable-1.2.24.zip -Algorithm SHA256
+>   ```
+>   The client's automatic update also verifies SHA-256 and refuses to install on mismatch.
+> - **About `WORKDADDY_UPDATE_BASE_URL`**: this is an **optional** environment variable for self-hosted mirrors, offline distribution, or intranet deployments only. **It has no effect unless you set it**, and the client contacts no self-hosted service by default. If you do set it, point it only at a service you trust.
 > - **Release artifacts**: Windows (Setup.exe + portable ZIP), macOS (dmg) and Linux (deb, amd64 / arm64) are published together for the same version.
 > - **What changed vs. official**: see [docs/uscjj-fork-changes.md](docs/uscjj-fork-changes.md) for the full list of fork changes and their rationale.
 > - **License**: **AGPL-3.0**, see [LICENSE](LICENSE).

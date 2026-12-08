@@ -217,7 +217,12 @@ if (releaseVersion && ownVersion && releaseVersion !== ownVersion) {
 //  - 公开 1.2.x：更新源是 GitHub Releases。门禁跑在发布之前，此时最新 Release
 //    必然还是上一版，阻断没有意义；因此只做信息性读取，不作为红线。
 async function verifyUpdateCenter(expected) {
-  const base = (process.env.WORKDADDY_UPDATE_BASE_URL || 'http://openai2api.com:18090').replace(/\/+$/, '');
+  // 公开仓库不内置任何自建/内网更新中心地址，必须由 CI 显式注入。
+  const base = String(process.env.WORKDADDY_UPDATE_BASE_URL || '').trim().replace(/\/+$/, '');
+  if (!base) {
+    results.push({ ok: false, name: '线上 latestVersion 比对', detail: '未设置 WORKDADDY_UPDATE_BASE_URL，内网线需显式提供更新中心地址' });
+    return;
+  }
   const url = `${base}/api/v1/updates/latest?profile=workbuddy-cn&platform=win32&arch=x64&currentVersion=1.0.0`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 10000);

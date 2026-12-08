@@ -292,7 +292,7 @@ const primaryAccountStore = createPrimaryAccountStore(DATA_DIR, (uid) => fs.exis
 // 版本号：改动 daemon/inject/theme-patches/builtin 资产后递增，launcher 检测到运行中版本不一致会强制用 app 内置代码重启
 // 1.0.0：首发版本。项目方版本线与官方基线（1.2.23）分离；客户端只从自建更新中心获取更新。
 // 1.0.1：修改版本逻辑。安装包文件名使用项目方版本；面板顶部只显示 WorkDaddy 项目版本；关于页显示项目版本与官方基线。
-// 1.0.2：客户端更新源改为公网域名 openai2api.com:18090，服务端 PUBLIC_BASE_URL 同步；新增固定 latest/download 下载别名。
+// 1.0.2：客户端更新源改为公网域名自建更新中心，服务端 PUBLIC_BASE_URL 同步；新增固定 latest/download 下载别名。
 // 1.0.3：关于页新增「检测更新」按钮，手动强制检查并给出加载态与结果提示。
 // 1.0.4：修复「检测更新」按钮点击无反应（误用 IDE 局部作用域的 t() 导致 ReferenceError），改用主面板 wbsTranslateString。
 // 1.0.5：关于页新增「下载地址」按钮，一键复制指向最新版的稳定下载链接；/api/about 返回 latestDownloadUrl。
@@ -522,14 +522,16 @@ async function selectCdpPort(logFn = log) {
  * 面板红点提示 → 用户点更新 → daemon 下载 dmg + SHA-256 校验 → 挂载拷贝出新 app →
  * 写 apply-update.sh 由独立脚本接管替换（运行中的 app 无法自删，必须由外部脚本完成）→ relaunch。
  */
-// USCZJJ 二开公开版：更新源为 GitHub Releases（仓库 USCZJJ/WorkDaddy）。
-// 保留环境变量覆盖，便于自建镜像/离线分发时用 WORKDADDY_UPDATE_BASE_URL 指回自建中心。
+// USCZJJ 二开公开版：默认更新源为 GitHub Releases（仓库 USCZJJ/WorkDaddy）。
+// 公开仓库不内置任何自建/内网更新中心地址：只有显式设置 WORKDADDY_UPDATE_BASE_URL
+// （自建镜像、离线分发、内网部署）时才改走自建中心，且此时必须自行提供合法 http(s) 地址。
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/USCZJJ/WorkDaddy/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/USCZJJ/WorkDaddy/releases/latest';
-const UPDATE_BASE_URL = String(process.env.WORKDADDY_UPDATE_BASE_URL || 'http://openai2api.com:18090').replace(/\/+$/, '');
+// 未设置时为空串，绝不回退到任何硬编码的私有地址。
+const UPDATE_BASE_URL = String(process.env.WORKDADDY_UPDATE_BASE_URL || '').trim().replace(/\/+$/, '');
 // 只保留一个更新源。服务不可用时保持当前版本，不回退到官方版本源。
 // 未设置 WORKDADDY_UPDATE_BASE_URL 时走 GitHub Release；设置时走自建中心（兼容旧部署）。
-const UPDATE_USE_SELF_HOSTED = Boolean(process.env.WORKDADDY_UPDATE_BASE_URL);
+const UPDATE_USE_SELF_HOSTED = Boolean(UPDATE_BASE_URL);
 const UPDATE_SOURCES = UPDATE_USE_SELF_HOSTED
   ? [{ id: 'self-hosted', api: `${UPDATE_BASE_URL}/api/v1/updates/latest`, downloadRoot: UPDATE_BASE_URL, kind: 'self-hosted' }]
   : [{ id: 'github', api: GITHUB_RELEASES_API, downloadRoot: 'https://github.com', kind: 'github' }];
@@ -853,6 +855,8 @@ function selectUpdateAsset(source, manifest, latest) {
         if (downloadUrl.hostname !== 'github.com') continue;
         if (!downloadUrl.pathname.includes('/releases/download/')) continue;
       } else {
+        // 自建中心：仅接受与 WORKDADDY_UPDATE_BASE_URL 同源、且走资产接口的地址。
+        if (!UPDATE_BASE_URL) continue;
         if (downloadUrl.origin !== new URL(UPDATE_BASE_URL).origin || !downloadUrl.pathname.includes('/api/v1/updates/assets/')) continue;
       }
     } catch (_) {

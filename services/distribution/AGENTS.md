@@ -35,9 +35,10 @@
 
 ## 部署口径
 
-- 真实线上拓扑以 `deploy/README.md` 为准：`192.168.6.78` Windows 服务器、
-  `D:\zhougongjin\workdaddy-distribution`、`docker compose -p workdaddy-distribution`、
-  宿主 `18090 → 容器 8080`。产品方案文档里的 Linux `/srv/...` + Caddy 是**未落地目标态**。
+- 真实线上拓扑以 `deploy/README.md` 为准：内网 Windows 服务器、
+  独立部署目录、`docker compose -p workdaddy-distribution`、
+  宿主非标端口 → 容器 `8080`。产品方案文档里的 Linux `/srv/...` + Caddy 是**未落地目标态**。
+  具体主机、目录与端口属内网部署信息，公开仓库不记录。
 - `PUBLIC_BASE_URL`（本服务）必须与客户端 `UPDATE_BASE_URL` 同源，否则下载链接会被
   origin 校验拒绝。
 - 发布新版本只上传资产与改 release 记录时，**不需要**重建镜像；

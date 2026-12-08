@@ -6,13 +6,17 @@
 
 ## 已观测到的线上拓扑（2026-11-30）
 
+> 本节为**内网发行线**的部署记录。主机地址、SSH 账号、部署目录与公网入口属内网
+> 部署信息，公开仓库不记录；复现时以本机实际规划为准。
+> 公开二开线（`1.2.x`）默认不走本服务，更新源为 GitHub Releases。
+
 | 项 | 值 |
 |---|---|
-| 服务器 | `192.168.6.78:22`（SSH 用户 `miaoda`），Windows Server |
-| 部署目录 | `D:\zhougongjin\workdaddy-distribution` |
+| 服务器 | 内网 Windows Server（SSH 可达） |
+| 部署目录 | 独立目录（不在仓库内） |
 | Compose 项目名 | `workdaddy-distribution`（`docker compose -p workdaddy-distribution`） |
-| 公网入口 | `http://openai2api.com:18090` |
-| 容器端口映射 | 宿主机 `18090` → 容器 `8080` |
+| 公网入口 | 自建域名 + 非标端口（内网记录） |
+| 容器端口映射 | 宿主机非标端口 → 容器 `8080` |
 | 持久化卷 | `distribution-data` → `/app/data`、`distribution-assets` → `/app/assets` |
 | 资产落盘 | 服务器侧曾见 `backend\assets\`，与卷映射的实际对应关系**待现场确认** |
 | TLS | 目前公网为 HTTP，方案要求的 HTTPS 反向代理**未落地** |
