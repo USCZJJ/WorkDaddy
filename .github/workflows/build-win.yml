@@ -73,7 +73,12 @@ jobs:
           # 脚本内 Python 会 print 中文；Windows runner 默认 cp1252 会 UnicodeEncodeError
           PYTHONIOENCODING: utf-8
           PYTHONUTF8: '1'
-        run: bash scripts/build-win-zip.sh
+        run: |
+          # 按 profile 分别调用：不指定时脚本会循环构建全部 4 个 profile，
+          # 额外产出 CodeDaddy-*-win64.zip 中间包，导致产物齐备校验失败。
+          for profile in workbuddy-cn workbuddy-ai; do
+            WORKDADDY_BUILD_PROFILE="$profile" bash scripts/build-win-zip.sh
+          done
 
       - name: 安装 Inno Setup
         shell: pwsh

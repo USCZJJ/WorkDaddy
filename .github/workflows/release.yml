@@ -146,7 +146,13 @@ jobs:
           # 导致 AI 包构建中断（workbuddy-cn 包不受影响，故障点很隐蔽）。
           PYTHONIOENCODING: utf-8
           PYTHONUTF8: '1'
-        run: bash scripts/build-win-zip.sh
+        run: |
+          # 必须按 profile 分别调用：不指定 WORKDADDY_BUILD_PROFILE 时脚本会
+          # 循环构建全部 4 个 profile，额外产出 CodeDaddy-*-win64.zip 中间包，
+          # 让产物齐备校验失败。公开版只需要 workbuddy-cn / workbuddy-ai。
+          for profile in workbuddy-cn workbuddy-ai; do
+            WORKDADDY_BUILD_PROFILE="$profile" bash scripts/build-win-zip.sh
+          done
 
       - name: 安装 Inno Setup
         shell: pwsh
