@@ -6,10 +6,7 @@
 
 | 编号 | 决策 | 状态 |
 |---|---|---|
-| [0001](0001-monorepo.md) | 采用单仓库 monorepo，不拆三个仓库 | Accepted |
-| [0002](0002-self-hosted-update-center.md) | 自建更新中心，而非 GitHub Releases 直接分发 | Accepted |
 | [0003](0003-own-version-line.md) | 自有版本 `1.0.x` 与官方基线 `1.2.x` 严格分离（内网线） | Accepted（公开线见 0007） |
-| [0004](0004-contracts-independent-build.md) | 抽共享契约层，后端镜像独立构建 | Accepted |
 | [0005](0005-update-source-of-truth.md) | 更新状态以落盘 journal 为唯一事实来源 | **Partial**（journal + UI 已实现；SSE / 版本化目录延后） |
 | [0006](0006-silent-update-install-dir.md) | 运行时更新不再调用 Inno Setup | **Implemented (pending release)** |
 | [0007](0007-public-fork-tag-version-line.md) | 公开二开版以官方 tag 口径递增（`1.2.24`） | Accepted |

@@ -7,8 +7,7 @@
 | 层 | 位置 | 特点 |
 |---|---|---|
 | 客户端静态断言 | `test/*.test.js` | 大量读 `scripts/` 源码文本做断言，路径敏感 |
-| 后端 | `services/distribution/test/*.test.js` | 起真实 HTTP 服务，测 API 行为 |
-| 结构治理 | `test/contracts-sync.test.js`、`tools/verify-governance.js` | 校验目录、依赖方向、版本与文件同步 |
+| 结构治理 | `tools/verify-governance.js` | 校验目录、依赖方向、版本与换行 |
 
 ## 硬约束
 
@@ -24,10 +23,7 @@
 
 ```bash
 node --test test/*.test.js                                  # 客户端全量
-node --test services/distribution/test/*.test.js           # 后端
-node --test test/contracts-sync.test.js                    # vendor 同步 / 依赖方向
 node tools/verify-governance.js                            # 治理红线（CI 同款）
-cd apps/workdaddy && npm run verify                        # 语法 + 客户端全量
 ```
 
 ## 已知基线状态（2026-11-30）

@@ -124,9 +124,7 @@ GitHub Releases，并让 Windows / macOS / Linux 三端同版本一起发布。
 
 ### 3. 自建更新与插件分发后端
 
-- 新增 `services/distribution/`（Node + SQLite + Docker）：版本发布、资产校验、
   固定 `latest` / `download` 别名、插件包校验。
-- 新增 `packages/contracts/`：抽共享契约层（automation 包 schema、release schema、
   OpenAPI spec），后端镜像只含 contracts + distribution，**不 COPY 客户端源码**。
 - 这部分主要服务内网发行线；公开版默认走 GitHub Releases，但代码保留、可随时切回。
 
@@ -134,19 +132,19 @@ GitHub Releases，并让 Windows / macOS / Linux 三端同版本一起发布。
 
 官方仓库没有 CI 门禁。本仓库加了：
 
-- `tools/verify-governance.js`：把架构红线变成 CI 能阻断的检查，共 10 项——
-  依赖方向（服务端不得反向依赖客户端、反之亦然）、版本线合法性、`DAEMON_BUILD_ID` 同步、
-  contracts vendor 逐字节一致、部署结构完整、Windows `.cmd` 必须 CRLF、
-  临时产物不入库、AGENTS.md 精简且路由完整、ADR 全部登记。
+- `tools/verify-governance.js`：把架构红线变成可执行检查，共 8 项——
+  客户端自包含（不依赖仓库内后端/契约层）、版本线合法性、`DAEMON_BUILD_ID` 同步、
+  Windows `.cmd` 必须纯 CRLF、临时产物不入库、`AGENTS.md` 精简且路由完整、
+  ADR 全部登记。
   公开版额外要求：必须带 `DAEMON_IS_FORK` 标识，且版本严格大于官方基线。
-- `.github/workflows/governance.yml`：push / PR 跑治理 + 契约同步 + 后端回归。
-- `.github/workflows/release.yml`：打 `v*` tag 时三端并行构建并汇总到一个 Release。
-- `.gitlab-ci.yml`：内网线 verify → build → publish 三阶段。
-- 新增 6 份 ADR（`docs/architecture/adr/`），记录版本线、更新源、契约层、
-  静默更新等决策的**背景与被否掉的备选方案**，避免后来者把踩过坑的地方改回去。
+- 新增 ADR（`docs/architecture/adr/`），记录版本线、更新源、静默更新等决策的
+  **背景与被否掉的备选方案**，避免后来者把踩过坑的地方改回去。
 - 根 `AGENTS.md` 精简到 120 行以内，细则下沉到 `docs/agents/`。
-- 新增测试：`autostart` / `clipboard` / `contracts-sync` / `growth-one-click` /
+- 新增测试：`autostart` / `clipboard` / `growth-one-click` /
   `growth-resource-cleanup` / `growth-session-cleanup`。
+
+> 本仓库**不包含** CI 流水线与自建分发后端：更新源直接用 GitHub Releases，
+> 产物由本机打包后手动上传到 Release。仓库内也没有任何容器化部署配置或内网地址。
 
 ## 五、三端同版本发布
 
@@ -181,7 +179,7 @@ GitHub Releases，并让 Windows / macOS / Linux 三端同版本一起发布。
 git clone https://github.com/USCZJJ/WorkDaddy.git
 cd WorkDaddy
 git diff 1.2.23..HEAD              # 相对官方最后公开 tag 的全部改动
-node tools/verify-governance.js    # 10 项治理红线
+node tools/verify-governance.js    # 8 项治理红线
 ```
 
 Release 资产可用正文里的 SHA-256 校验：

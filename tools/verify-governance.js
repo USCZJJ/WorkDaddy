@@ -45,23 +45,15 @@ function walk(dir, out = []) {
 }
 
 // ---------------------------------------------------------------- 1. 依赖方向
-check('服务端不得反向依赖客户端 scripts/', () => {
-  const hits = [];
-  for (const rel of walk('services').filter((f) => f.endsWith('.js'))) {
-    const text = read(rel);
-    if (/\.\.\/\.\.\/scripts|require\(\s*['"][^'"]*scripts\//.test(text)) hits.push(rel);
-  }
-  if (hits.length) fail('发现反向引用：' + hits.join(', '));
-  return 'services/ 下无 scripts/ 引用';
-});
-
-check('客户端不得依赖服务端实现', () => {
+// 公开版已移除自建分发后端（services/）与共享契约层（packages/），
+// 客户端 scripts/ 必须是自包含的，不依赖任何仓库内后端实现。
+check('客户端自包含（不依赖仓库内后端实现）', () => {
   const hits = [];
   for (const rel of walk('scripts').filter((f) => f.endsWith('.js'))) {
-    if (/require\(\s*['"][^'"]*services\/distribution/.test(read(rel))) hits.push(rel);
+    if (/require\(\s*['"][^'"]*(services\/distribution|packages\/contracts)/.test(read(rel))) hits.push(rel);
   }
-  if (hits.length) fail('客户端引用了服务端：' + hits.join(', '));
-  return 'scripts/ 下无 services/distribution 引用';
+  if (hits.length) fail('客户端引用了已移除的后端/契约层：' + hits.join(', '));
+  return 'scripts/ 下无 services/distribution / packages/contracts 引用';
 });
 
 // ---------------------------------------------------------------- 2. 版本线
@@ -97,45 +89,7 @@ check('DAEMON_BUILD_ID 与自有版本同步', () => {
   return m[1];
 });
 
-// ---------------------------------------------------------------- 3. 契约同步
-check('contracts vendor 与客户端原件逐字节一致', () => {
-  const files = [
-    'automation.js', 'automation-packages.js', 'automation-compatibility.js',
-    'toast-options.js', 'automation-model.js',
-  ];
-  const drifted = files.filter((f) => {
-    const a = path.join(ROOT, 'scripts', f);
-    const b = path.join(ROOT, 'packages/contracts/vendor/automation', f);
-    if (!fs.existsSync(a) || !fs.existsSync(b)) return true;
-    return !readBuf(path.posix.join('scripts', f)).equals(
-      readBuf(path.posix.join('packages/contracts/vendor/automation', f)));
-  });
-  if (drifted.length) fail('不一致：' + drifted.join(', ') + '；请跑 node tools/sync-contracts-vendor.js');
-  return `${files.length} 个文件一致`;
-});
-
-// ---------------------------------------------------------------- 4. 部署结构
-check('后端部署结构完整且镜像不 COPY 客户端源码', () => {
-  const required = [
-    'services/distribution/deploy/Dockerfile',
-    'services/distribution/deploy/compose.yml',
-    'services/distribution/deploy/.env.example',
-    'services/distribution/deploy/README.md',
-    'services/distribution/src/server.js',
-    'packages/contracts/src/index.js',
-    'packages/contracts/spec/openapi.yaml',
-  ];
-  const missing = required.filter((f) => !exists(f));
-  if (missing.length) fail('缺失：' + missing.join(', '));
-  const dockerfile = read('services/distribution/deploy/Dockerfile');
-  if (/COPY\s+backend\//.test(dockerfile)) fail('Dockerfile 仍在 COPY backend/（旧结构）');
-  if (/COPY\s+scripts\//.test(dockerfile)) fail('Dockerfile 仍在 COPY scripts/（客户端源码）');
-  const compose = read('services/distribution/deploy/compose.yml');
-  if (/dockerfile:\s*backend\/Dockerfile/.test(compose)) fail('compose 仍指向 backend/Dockerfile');
-  return 'deploy/ 齐备，镜像只含 contracts + distribution';
-});
-
-// ---------------------------------------------------------------- 5. Windows cmd 换行
+// ---------------------------------------------------------------- 3. Windows cmd 换行
 // 必须「纯 CRLF」：只判断「含不含 CRLF」会漏掉混合换行——1.2.24 发版时就因为
 // Install-WorkDaddy.cmd 里混进 1 个裸 LF 被 Windows runner 拦下。裸 LF 会让
 // cmd.exe 解析括号块失败，因此这里按裸 LF / 裸 CR 计数，>0 即判失败。
@@ -170,7 +124,7 @@ check('根 AGENTS.md 精简且路由完整', () => {
   const text = read('AGENTS.md');
   const lines = text.split(/\r?\n/).length;
   if (lines > 120) fail(`AGENTS.md ${lines} 行，超过 120 行上限；细则应下沉到 docs/agents/`);
-  for (const marker of ['目录地图', '按任务读哪份文档', 'packages/contracts', 'docs/architecture/adr']) {
+  for (const marker of ['目录地图', '按任务读哪份文档', 'docs/architecture/adr']) {
     if (!text.includes(marker)) fail('缺少必需段落/路由：' + marker);
   }
   // 这两句是 test/autostart.test.js 的既有断言，精简时不能丢
@@ -185,9 +139,6 @@ check('根 AGENTS.md 精简且路由完整', () => {
 
 check('分层规范与 ADR 索引齐备', () => {
   const required = [
-    'apps/workdaddy/AGENTS.md',
-    'services/distribution/AGENTS.md',
-    'packages/contracts/AGENTS.md',
     'docs/agents/ui.md', 'docs/agents/release.md',
     'docs/agents/testing.md', 'docs/agents/security.md',
     'docs/agents/legacy-agent-guide.md',

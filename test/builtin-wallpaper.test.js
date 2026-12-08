@@ -10,7 +10,6 @@ const daemon = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'daemon.js'
 const macBuild = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'build-mac-dmg.sh'), 'utf8');
 const winBuild = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'build-win-zip.sh'), 'utf8');
 const winInstaller = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'build-win-installer.ps1'), 'utf8');
-const winWorkflow = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'build-win.yml'), 'utf8');
 const wallpaperOverride = path.join(__dirname, '..', 'scripts', 'builtin-overrides', 'wallpaper-06.webp');
 const builtinDir = path.join(__dirname, '..', 'scripts', 'builtin');
 
@@ -61,8 +60,9 @@ test('Windows packaging fails closed when the official wallpaper gallery is unav
   assert.match(winInstaller, /\$wallpaperPayload\s*=\s*Join-Path\s+\$builtinPayload\s+'wallpapers'/);
   assert.match(winInstaller, /\$themePayload\s*=\s*Join-Path\s+\$builtinPayload\s+'nebula\\theme\.json'/);
   assert.match(winInstaller, /内置官方壁纸/);
-  assert.match(winWorkflow, /::error::缺少内置资产/);
-  assert.doesNotMatch(winWorkflow, /警告: 未找到 builtin/);
+  // 本仓库不含 CI 流水线：缺失内置资产必须是硬失败（exit 2），不能只打警告后继续。
+  assert.match(winBuild, /WALLPAPER_COUNT.*-le 0[\s\S]*exit 2/);
+  assert.doesNotMatch(winBuild, /警告: 未找到 builtin/);
 });
 
 test('Windows asset status expands the source path under Bash nounset', () => {

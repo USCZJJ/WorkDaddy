@@ -1,7 +1,7 @@
 # 注入 UI 规范（docs/agents/ui.md）
 
 适用：`scripts/inject.js`、`scripts/theme-patches.js` 及注入面板相关改动。
-就近规则见 `apps/workdaddy/AGENTS.md`，本文只写视觉与交互细则。
+本文只写视觉与交互细则；目录与依赖规则见根 `AGENTS.md`。
 
 ## 视觉基线
 

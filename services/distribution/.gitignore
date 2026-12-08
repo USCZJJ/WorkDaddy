@@ -1,5 +1,0 @@
-data/*
-assets/*
-!data/.gitkeep
-!assets/.gitkeep
-*.log
