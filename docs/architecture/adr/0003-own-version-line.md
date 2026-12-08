@@ -1,6 +1,6 @@
 # ADR-0003 自有版本 `1.0.x` 与官方基线 `1.2.x` 严格分离
 
-- 状态：Accepted
+- 状态：Accepted（**仅内网发行线**；公开二开版改用 tag 口径，见 [0007](0007-public-fork-tag-version-line.md)）
 - 日期：2026-11-30
 
 ## 背景

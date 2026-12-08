@@ -2,8 +2,10 @@
 
 > [!IMPORTANT]
 > **这是 USCZJJ 二开版（非官方）**。基于原项目最后公开版本 `1.2.23`（内部版本 `1.2.88`）继续维护，原官方仓库 `babygoton/WorkDaddy` 已从 GitHub 移除。本仓库与原作者无关，WorkDaddy / WorkBuddy 名称及标识归原作者所有。
-> - **版本说明**：本仓库版本号回归官方 `1.2.x` 体系并独立递增（当前 `1.2.89`，官方基线 `1.2.88`），与内网 `1.0.x` 分支是两条独立发行线，数字大小不代表新旧。
+> - **版本说明**：本仓库版本号以官方 tag 口径为准并独立递增（当前 `1.2.24`，官方最后公开 tag `1.2.23`），与内网 `1.0.x` 分支是两条独立发行线，数字大小不代表新旧。
 > - **更新来源**：客户端从本仓库 [GitHub Releases](https://github.com/USCZJJ/WorkDaddy/releases/latest) 检查与下载更新，每个 Release 正文附 SHA-256 校验值，可自行核验；可用环境变量 `WORKDADDY_UPDATE_BASE_URL` 改回自建更新中心。
+> - **发行产物**：Windows（Setup.exe + 便携 ZIP）、macOS（dmg）、Linux（deb，amd64 / arm64）同版本一并发布。
+> - **二开改动清单**：相对官方 `1.2.23` 做了什么、为什么做，见 [docs/uscjj-fork-changes.md](docs/uscjj-fork-changes.md)。
 > - **开源许可**：遵循 **AGPL-3.0**，详见 [LICENSE](LICENSE)。
 
 **语言：** [简体中文](README.md) · [English](README_en.md) · [日本語](README_ja.md)

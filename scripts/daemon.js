@@ -307,10 +307,10 @@ const primaryAccountStore = createPrimaryAccountStore(DATA_DIR, (uid) => fs.exis
 //         删除失败只记日志不阻断后续账号，并修复内置任务升级标记过旧导致 upgrades 被跳过的问题。
 // 1.0.12：修复 WorkBuddy 5.12+ 版本化安装目录下账号字段显示「(已加密)」与连续登录读取失败——
 //         取钥候选优先扫描 versions/<ver>/WorkBuddy-app.exe 真实 Electron 二进制，旧布局保留原候选兜底。
-// 1.2.89：USCZJJ 二开公开版。版本号回归官方 1.2.x 体系（官方内部版本 1.2.88 + 1），
+// 1.2.24：USCZJJ 二开公开版。版本号以官方 tag 口径为准（官方最后公开 tag 1.2.23 的下一版），
 //         更新源从自建更新中心切换为 GitHub Releases（USCZJJ/WorkDaddy），Release 正文提供 SHA-256。
-const DAEMON_VERSION = '1.2.89';
-const DAEMON_BUILD_ID = 'release-1.2.89-uscjj';
+const DAEMON_VERSION = '1.2.24';
+const DAEMON_BUILD_ID = 'release-1.2.24-uscjj';
 const DAEMON_IS_FORK = true;
 const DAEMON_BASE_WORKDADDY_VERSION = '1.2.23';
 const usageReporter = createUsageReporter({ profile: PROFILE.id, version: DAEMON_VERSION });
@@ -800,7 +800,7 @@ function normalizeGithubReleaseManifest(payload, packageName) {
       downloadUrl: String(item && item.browser_download_url || ''),
     };
   });
-  // 官方基线：Release 正文写 `baseOfficialVersion: 1.2.88` 时透传给关于页展示。
+  // 官方基线：Release 正文写 `baseOfficialVersion: 1.2.23`（官方最后公开 tag）时透传给关于页展示。
   const baseMatch = body.match(/baseOfficialVersion[:：]\s*([0-9]+\.[0-9]+\.[0-9]+)/i);
   return {
     latestVersion: latest,
@@ -827,6 +827,9 @@ function selectUpdateAsset(source, manifest, latest) {
   // Windows 运行时更新只用 portable ZIP：Inno Setup 升级会沿用注册表里早先记录的
   // InstallLocation，可能把新版装到与运行目录不同的位置（16:15 静默更新失败的根因）。
   // Setup.exe 仅作兜底，供没有 portable 资产的历史发布使用。
+  // Linux 产物名带架构段（build-linux-deb.sh 产出 WorkDaddy_<V>_<arch>.deb），
+  // 同时兼容历史无架构命名；Linux 目前不做自动更新，这里只保证资产能被子系统识别。
+  const linuxArch = process.arch === 'arm64' ? 'arm64' : 'amd64';
   const candidates = IS_WIN
     ? [
         { type: 'portable', name: `${packageName}-Portable-${latest}.zip` },
@@ -834,7 +837,10 @@ function selectUpdateAsset(source, manifest, latest) {
       ]
     : IS_MAC
       ? [{ type: 'dmg', name: `${packageName}-${latest}.dmg` }]
-      : [{ type: 'deb', name: `${packageName}-${latest}.deb` }];
+      : [
+          { type: 'deb', name: `${packageName}_${latest}_${linuxArch}.deb` },
+          { type: 'deb', name: `${packageName}-${latest}.deb` },
+        ];
   for (const candidate of candidates) {
     const asset = assets.find((item) => item && item.type === candidate.type && item.fileName === candidate.name);
     if (!asset || !asset.downloadUrl || !normalizeAssetSha256(asset.sha256)) continue;

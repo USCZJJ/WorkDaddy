@@ -1,0 +1,366 @@
+name: Release (Windows + macOS + Linux)
+
+# 一个 tag → 三端并行构建 → 汇总到同一个 GitHub Release。
+#   - 推 v* 标签：正式发版（版本号取自 scripts/daemon.js 的 DAEMON_VERSION）
+#   - 手动触发：可指定版本号做预演；macOS 需要额外提供 app 壳来源
+#
+# macOS 说明：dmg 打包依赖一个可复用的 WorkDaddy.app 壳（.gitignore 排除，不入库）。
+# 必须通过 workflow_dispatch 的 mac_app_shell_url 或仓库变量 WORKDADDY_MAC_APP_SHELL_URL
+# 提供壳的下载地址（zip，内含 WorkDaddy.app）。未提供时 macOS job 会明确失败，
+# 不影响 Windows / Linux 产物发布。
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（x.y.z），留空则从代码读取'
+        required: false
+        default: ''
+      mac_app_shell_url:
+        description: 'macOS app 壳 zip 下载地址（内含 WorkDaddy.app）；留空则读仓库变量'
+        required: false
+        default: ''
+      skip_macos:
+        description: '跳过 macOS 构建（仅发 Windows + Linux）'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  # ---------------------------------------------------------------- 0. 门禁
+  governance:
+    name: Governance gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: 解析版本号
+        id: ver
+        run: |
+          VER="${{ github.event.inputs.version }}"
+          if [ -z "$VER" ]; then
+            VER=$(grep -o "DAEMON_VERSION = '[^']*'" scripts/daemon.js | head -1 | cut -d"'" -f2)
+          fi
+          if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::版本号不合法: $VER"
+            exit 1
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "版本: $VER"
+      - name: 规范红线
+        run: node tools/verify-governance.js --release "${{ steps.ver.outputs.version }}"
+      - name: 契约同步
+        run: node --test test/contracts-sync.test.js
+
+  # ---------------------------------------------------------------- 1. Windows
+  windows:
+    name: Windows (Setup.exe + Portable ZIP)
+    needs: governance
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.0'
+          cache: false
+
+      - name: 校验 CRLF（cmd 必须 CRLF，否则 cmd.exe 解析括号块会失败）
+        shell: bash
+        run: |
+          for f in scripts/*.cmd; do
+            if ! grep -q $'\r' "$f"; then
+              echo "::error::$f 不是 CRLF，无法在 Windows 使用，请转换"
+              exit 1
+            fi
+          done
+          echo "所有 .cmd 均为 CRLF ✓"
+
+      - name: 解析版本号
+        id: ver
+        shell: bash
+        run: |
+          VER="${{ github.event.inputs.version }}"
+          if [ -z "$VER" ]; then
+            VER=$(grep -o "DAEMON_VERSION = '[^']*'" scripts/daemon.js | head -1 | cut -d"'" -f2)
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: 校验内置资产 builtin（安装包必须包含）
+        shell: bash
+        run: |
+          SRC="scripts/builtin"
+          if [ ! -f "$SRC/nebula/theme.json" ] || [ ! -d "$SRC/wallpapers" ]; then
+            echo "::error::缺少内置资产 $SRC（需要 nebula/theme.json 和 wallpapers/）"
+            exit 1
+          fi
+          COUNT=$(find "$SRC/wallpapers" -maxdepth 1 -type f -iname '*.webp' | wc -l | tr -d ' ')
+          if [ "$COUNT" -lt 1 ]; then
+            echo "::error::内置资产没有任何官方壁纸"
+            exit 1
+          fi
+          echo "已校验 builtin 资产：$COUNT 张壁纸"
+
+      - name: 生成 Windows 安装暂存包
+        shell: bash
+        env:
+          WORKDADDY_BUILD_VERSION: ${{ steps.ver.outputs.version }}
+        run: bash scripts/build-win-zip.sh
+
+      - name: 安装 Inno Setup
+        shell: pwsh
+        run: |
+          choco upgrade innosetup --version=6.7.1 --allow-downgrade --no-progress --yes
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed with exit code $LASTEXITCODE" }
+
+      - name: 生成 Setup.exe
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          foreach ($profile in @('workbuddy-cn', 'workbuddy-ai')) {
+            powershell.exe -NoLogo -NoProfile -ExecutionPolicy RemoteSigned `
+              -File .\scripts\build-win-installer.ps1 -IsccPath $iscc -Profile $profile -Version '${{ steps.ver.outputs.version }}'
+            if ($LASTEXITCODE -ne 0) { throw "Setup build failed for $profile with exit code $LASTEXITCODE" }
+          }
+
+      - name: 确认产物齐备
+        shell: pwsh
+        run: |
+          $version = '${{ steps.ver.outputs.version }}'
+          $expected = @(
+            "WorkDaddy-Setup-$version.exe", "WorkDaddy-AI-Setup-$version.exe",
+            "WorkDaddy-Portable-$version.zip", "WorkDaddy-AI-Portable-$version.zip"
+          )
+          $actual = @(Get-ChildItem -LiteralPath release\windows -File | ForEach-Object Name)
+          if (@(Compare-Object $expected $actual).Count -ne 0) { throw "Windows 发行产物不匹配: $($actual -join ', ')" }
+          foreach ($profile in @('workbuddy-cn', 'workbuddy-ai')) {
+            $name = if ($profile -eq 'workbuddy-ai') { 'WorkDaddy-AI' } else { 'WorkDaddy' }
+            $extract = Join-Path $env:RUNNER_TEMP ("portable-$profile")
+            Expand-Archive -LiteralPath "release\windows\$name-Portable-$version.zip" -DestinationPath $extract -Force
+            foreach ($file in @('WorkDaddy.portable', 'Start-WorkDaddy.cmd', 'Stop-WorkDaddy.cmd', 'WorkDaddyLauncher.exe', 'scripts\runtime\node\node.exe')) {
+              if (-not (Test-Path -LiteralPath (Join-Path $extract $file) -PathType Leaf)) { throw "$name ZIP 缺少 $file" }
+            }
+            if ((Get-Content -LiteralPath (Join-Path $extract 'scripts\profile-id.txt') -Raw).Trim() -ne $profile) { throw "$name ZIP profile 错误" }
+            $daemon = Get-Content -LiteralPath (Join-Path $extract 'scripts\daemon.js') -Raw
+            if ($daemon -notmatch "const DAEMON_VERSION = '$([regex]::Escape($version))'") { throw "$name ZIP daemon 版本错误" }
+            if (Test-Path -LiteralPath (Join-Path $extract 'Install-WorkDaddy.cmd')) { throw "$name ZIP 包含安装入口" }
+            if (Test-Path -LiteralPath (Join-Path $extract 'Uninstall-WorkDaddy.cmd')) { throw "$name ZIP 包含卸载入口" }
+          }
+
+      - name: 产物完整性自检（verify-win.cmd，纯只读）
+        shell: cmd
+        run: call scripts\verify-win.cmd
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: workdaddy-windows
+          path: |
+            release/windows/WorkDaddy-Setup-*.exe
+            release/windows/WorkDaddy-AI-Setup-*.exe
+            release/windows/WorkDaddy-Portable-*.zip
+            release/windows/WorkDaddy-AI-Portable-*.zip
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------- 2. Linux
+  linux:
+    name: Linux deb (${{ matrix.arch }})
+    needs: governance
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: 解析版本号
+        id: ver
+        run: |
+          VER="${{ github.event.inputs.version }}"
+          if [ -z "$VER" ]; then
+            VER=$(grep -o "DAEMON_VERSION = '[^']*'" scripts/daemon.js | head -1 | cut -d"'" -f2)
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: 构建 deb（${{ matrix.arch }}）
+        env:
+          WORKDADDY_BUILD_VERSION: ${{ steps.ver.outputs.version }}
+          WORKDADDY_BUILD_ARCH: ${{ matrix.arch }}
+        run: |
+          # build-linux-deb.sh 的 profile 标识是 cn / ai（不是 workbuddy-cn / workbuddy-ai），
+          # 传错会让 build_package 全部 return、产物目录为空。
+          # 只构建公开版主推的两个 profile，避免 codebuddy-intl 与 workbuddy-cn 产物同名覆盖。
+          for profile in cn ai; do
+            WORKDADDY_BUILD_PROFILE="$profile" bash scripts/build-linux-deb.sh
+          done
+
+      - name: 校验 deb
+        run: |
+          ls -lh release/linux
+          VERSION='${{ steps.ver.outputs.version }}'
+          for f in release/linux/WorkDaddy_${VERSION}_${{ matrix.arch }}.deb \
+                   release/linux/WorkDaddy-AI_${VERSION}_${{ matrix.arch }}.deb; do
+            [ -s "$f" ] || { echo "::error::缺少产物 $f"; exit 1; }
+            dpkg-deb --field "$f" Version | grep -qx "$VERSION" || { echo "::error::$f 版本字段不符"; exit 1; }
+          done
+          dpkg-deb --contents "release/linux/WorkDaddy_${VERSION}_${{ matrix.arch }}.deb" | grep -q '/opt/workdaddy/scripts/runtime/node/node$'
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: workdaddy-linux-${{ matrix.arch }}
+          path: release/linux/*.deb
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------- 3. macOS
+  macos:
+    name: macOS dmg
+    needs: governance
+    if: ${{ github.event.inputs.skip_macos != 'true' }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 解析版本号
+        id: ver
+        run: |
+          VER="${{ github.event.inputs.version }}"
+          if [ -z "$VER" ]; then
+            VER=$(grep -o "DAEMON_VERSION = '[^']*'" scripts/daemon.js | head -1 | cut -d"'" -f2)
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: 准备 WorkDaddy.app 壳
+        env:
+          SHELL_URL: ${{ github.event.inputs.mac_app_shell_url || vars.WORKDADDY_MAC_APP_SHELL_URL }}
+        run: |
+          if [ -z "$SHELL_URL" ]; then
+            echo "::error::macOS dmg 打包需要可复用的 WorkDaddy.app 壳（.gitignore 排除，不入库）。"
+            echo "::error::请在 workflow_dispatch 填 mac_app_shell_url，或设置仓库变量 WORKDADDY_MAC_APP_SHELL_URL（zip，内含 WorkDaddy.app）。"
+            echo "::error::若本次只发 Windows + Linux，请勾选 skip_macos。"
+            exit 1
+          fi
+          curl --fail --location --retry 3 --silent --show-error "$SHELL_URL" -o shell.zip
+          unzip -q shell.zip -d shell-extract
+          APP_PATH="$(find shell-extract -maxdepth 3 -type d -name 'WorkDaddy.app' | head -1)"
+          if [ -z "$APP_PATH" ]; then
+            echo "::error::壳压缩包内找不到 WorkDaddy.app"
+            exit 1
+          fi
+          mv "$APP_PATH" ./WorkDaddy.app
+          test -x ./WorkDaddy.app/Contents/MacOS/launcher || chmod 755 ./WorkDaddy.app/Contents/MacOS/launcher
+          echo "==> 壳就绪: $(ls -d ./WorkDaddy.app)"
+
+      - name: 构建 dmg
+        env:
+          WORKDADDY_BUILD_VERSION: ${{ steps.ver.outputs.version }}
+          # CI 无 GUI 会话，无法驱动 Finder 写 .DS_Store；使用仓库内预置布局
+          WORKDADDY_SKIP_FINDER: '1'
+        run: |
+          for profile in workbuddy-cn workbuddy-ai; do
+            WORKDADDY_BUILD_PROFILE="$profile" bash scripts/build-mac-dmg.sh
+          done
+
+      - name: 校验 dmg
+        run: |
+          VERSION='${{ steps.ver.outputs.version }}'
+          for f in "release/macos/WorkDaddy-${VERSION}.dmg" "release/macos/WorkDaddy-AI-${VERSION}.dmg"; do
+            [ -s "$f" ] || { echo "::error::缺少产物 $f"; exit 1; }
+            hdiutil attach -nobrowse -readonly "$f" -mountpoint /tmp/dmgcheck >/dev/null
+            ls /tmp/dmgcheck
+            hdiutil detach /tmp/dmgcheck >/dev/null
+          done
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: workdaddy-macos
+          path: release/macos/*.dmg
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------- 4. 汇总发布
+  release:
+    name: Publish GitHub Release
+    needs: [governance, windows, linux, macos]
+    if: always() && needs.governance.result == 'success' && needs.windows.result == 'success' && needs.linux.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 解析版本号
+        id: ver
+        run: |
+          VER="${{ github.event.inputs.version }}"
+          if [ -z "$VER" ]; then
+            VER=$(grep -o "DAEMON_VERSION = '[^']*'" scripts/daemon.js | head -1 | cut -d"'" -f2)
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: 下载全部产物
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: 生成 SHA256SUMS
+        id: sums
+        run: |
+          cd artifacts
+          ls -lh
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          {
+            echo 'baseOfficialVersion: 1.2.23'
+            echo ''
+            echo '## SHA-256'
+            echo ''
+            echo '```'
+            cat SHA256SUMS.txt
+            echo '```'
+          } > release-notes.md
+          echo "count=$(ls -1 | grep -vc '^SHA256SUMS.txt$')" >> "$GITHUB_OUTPUT"
+
+      - name: 发布（先草稿，上传完成后转正）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          cd artifacts
+          TAG="v${VERSION}"
+          # 大文件直传偶发 SIGTERM：先建草稿，再 --clobber 覆盖上传，最后 PATCH draft=false
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --draft --title "WorkDaddy ${VERSION} — USCZJJ 二开公开版" \
+              --notes-file release-notes.md
+          gh release upload "$TAG" ./* --clobber
+          gh api "repos/${GITHUB_REPOSITORY}/releases" \
+            --jq ".[] | select(.tag_name==\"${TAG}\") | .id" > /tmp/release-id
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/$(cat /tmp/release-id)" \
+            -f draft=false -f name="WorkDaddy ${VERSION} — USCZJJ 二开公开版" \
+            -F body="$(cat release-notes.md)" >/dev/null
+          echo "==> 已发布: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+
+      - name: 汇总各端结果
+        if: always()
+        run: |
+          echo "windows: ${{ needs.windows.result }}"
+          echo "linux:   ${{ needs.linux.result }}"
+          echo "macos:   ${{ needs.macos.result }}"
+          if [ "${{ needs.macos.result }}" != "success" ]; then
+            echo "::warning::macOS 产物未纳入本次 Release（原因见 macos job 日志）。Windows + Linux 已正常发布。"
+          fi
